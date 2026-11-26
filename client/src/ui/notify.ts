@@ -56,7 +56,7 @@ export class Notifier implements UiComponent {
         const notification = new Notification('Habblaud — precisa de você', {
           body: n.text,
           tag: n.agentId ?? n.id,
-          icon: '/assets/brand/favicon-32.png',
+          icon: '/assets/valemind-icon.png',
         });
         notification.onclick = () => {
           window.focus();

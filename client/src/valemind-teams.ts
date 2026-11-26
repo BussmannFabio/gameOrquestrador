@@ -1,4 +1,5 @@
 import { initialProjects } from '../../shared/valemind-projects';
+import { openDispatch } from './valemind-dispatch';
 
 const teams = [
   {
@@ -58,15 +59,26 @@ export function createTeamsPanel() {
       const copy = document.createElement('button');
       copy.textContent = 'Copiar contexto';
       copy.setAttribute('aria-label', 'Copiar contexto de ' + name);
+      const brief = `[VM:${projectId}:${name}]\nProjeto: ${team.project}\nPapel: ${name}\n${description}\nContexto: ${team.context}\n\nTarefa: `;
       copy.onclick = async () => {
         try {
-          await navigator.clipboard.writeText(`[VM:${projectId}:${name}]\nProjeto: ${team.project}\nPapel: ${name}\n${description}\nContexto: ${team.context}\n\nTarefa: `);
+          await navigator.clipboard.writeText(brief);
           status.textContent = 'Contexto copiado.';
         } catch {
           status.textContent = 'Não foi possível acessar a área de transferência.';
         }
       };
-      row.append(label, document.createTextNode(description), copy);
+      const dispatch = document.createElement('button');
+      dispatch.textContent = 'Nova tarefa';
+      dispatch.setAttribute('aria-label', 'Nova tarefa para ' + name);
+      dispatch.onclick = () => {
+        panel.close();
+        openDispatch(projectId, team.project + ' · ' + name, brief);
+      };
+      const actions = document.createElement('div');
+      actions.className = 'vm-team-actions';
+      actions.append(dispatch, copy);
+      row.append(label, document.createTextNode(description), actions);
       roles.append(row);
     }
     card.append(title, context, roles);

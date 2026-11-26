@@ -9,6 +9,7 @@ import { AccountsService } from './accounts/service';
 import { loadConfig, messagesOffReason, terminalOffReason } from './config';
 import { createApiHandler, sendJson } from './http/app';
 import { createRequestGuard } from './http/guard';
+import { dispatchValeMind } from './http/valemind-dispatch';
 import { Hub } from './http/sse';
 import { createStaticHandler } from './http/static';
 import { TerminalStreams } from './http/terminal';
@@ -220,6 +221,10 @@ server.on('request', (req, res) => {
   const url = parseUrl(req);
   try {
     if (guard(req, res)) return;
+    if (url.pathname === '/api/valemind/dispatch') {
+      void dispatchValeMind(req, res);
+      return;
+    }
     if (!api(req, res, url)) fallback(req, res, url);
   } catch (err) {
     log.warn(`Erro ao responder ${req.method} ${url.pathname}: ${errMsg(err)}`);
