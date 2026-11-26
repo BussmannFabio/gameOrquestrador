@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
+import { setTimeout as wait } from 'node:timers/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -35,17 +37,32 @@ try {
   const home = await fetch(address);
   assert.equal(home.status, 200);
   assert.match(await home.text(), /Base de operações/);
-  for (const route of ['/app.mjs', '/office.mjs', '/game.mjs', '/styles.css']) {
+  for (const route of ['/app.mjs', '/dispatch.mjs', '/office.mjs', '/game.mjs', '/styles.css']) {
     assert.equal((await fetch(address + route)).status, 200);
   }
   const health = await (await fetch(address + '/api/health')).json();
-  assert.deepEqual(health, { app: 'turno-zero', demo: true });
+  assert.deepEqual(health, { app: 'turno-zero', demo: true, protocol: 2 });
   const state = await (await fetch(address + '/api/state')).json();
   assert.equal(state.demo, true);
   assert.equal(state.overview.totals.events, 0);
+  const id = randomUUID();
+  const endpoint = address + '/api/missions';
+  const body = JSON.stringify({ id, prompt: 'Refatorar o código do projeto fictício.' });
+  const requestOptions = { method: 'POST', body, headers: { 'Content-Type': 'application/json' } };
+  assert.equal((await fetch(endpoint, requestOptions)).status, 403);
+  assert.equal((await fetch(endpoint, { ...requestOptions, headers: { ...requestOptions.headers, Origin: address } })).status, 202);
+  let mission;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    [mission] = await (await fetch(endpoint)).json();
+    if (mission && !mission.active) break;
+    await wait(350);
+  }
+  assert.equal(mission?.id, id);
+  assert.equal(mission?.completed, 1);
+  assert.equal(mission?.jobs[0].status, 'done');
   const duplicate = await promisify(execFile)(executable, args, { ...options, timeout: 8000 });
   assert.match(duplicate.stdout, /já aberto/);
-  console.log('Executável validado fora do repositório, sem Node no PATH, com treino e reabertura.');
+  console.log('Executável validado sem Node no PATH, com missão automática de treino e reabertura.');
 } finally {
   child.kill();
 }

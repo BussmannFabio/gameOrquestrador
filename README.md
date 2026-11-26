@@ -1,6 +1,6 @@
 # Turno Zero
 
-Jogo local de gestão de tokens para agentes de programação. Explore o escritório em pixel art, acompanhe os bonecos das suas sessões do Orca e conclua missões dentro de um orçamento.
+Jogo local de gestão de tokens para agentes. Escreva um pedido, envie a equipe em missão e acompanhe as entregas dos bonecos do Orca no escritório em pixel art.
 
 ## Jogar no Windows
 
@@ -12,7 +12,7 @@ Para começar com dados fictícios, execute `.\Turno Zero.exe` com `--demo` pelo
 
 No cenário, use as setas para andar, Espaço para pular, ↓ para descer de uma plataforma e E para abrir a ficha de um boneco próximo. Os controles na tela também funcionam por toque. Clique em um boneco ou no cartão da equipe para identificá-lo.
 
-**Gerência, Execução, Marketing e Jurídico** são funções do jogo. A distribuição inicial usa o nome da sessão e do worktree e ocupa as salas disponíveis com os demais agentes. Salve um nome e uma função na ficha para mover o agente de sala. A personalização fica neste navegador. A ficha continua mostrando o provedor, o worktree e o estado detectado no Orca.
+Execução, Gerência, Marketing, Jurídico e Contabilidade são funções do jogo. Nas missões, os personagens ocupam as salas conforme a tarefa. Salve um nome ou uma função na ficha para personalizar o personagem no seu navegador.
 
 ## Rodar depois de clonar
 
@@ -24,9 +24,9 @@ cd NOME_DO_REPOSITORIO
 npm start
 ```
 
-Abra [http://127.0.0.1:4321](http://127.0.0.1:4321). Use sempre o mesmo endereço e porta para manter o acesso às missões salvas naquele navegador. O servidor tem apenas dependências nativas do Node. No PowerShell, use `npm.cmd start` se a política de execução bloquear o script do npm, ou `node server.mjs` em qualquer plataforma.
+Abra [http://127.0.0.1:4321](http://127.0.0.1:4321). O servidor tem apenas dependências nativas do Node. No PowerShell, use `npm.cmd start` se a política de execução bloquear o script do npm, ou `node server.mjs` em qualquer plataforma.
 
-Para jogar sem ler dados de agentes, execute `npm run demo` e abra **Treino**. Pare o servidor com Ctrl+C. Para os testes, execute `npm test`.
+Para simular uma missão com um único prompt ou jogar o treino de economia de tokens, execute `npm run demo`. Pare o servidor com Ctrl+C. Para os testes, execute `npm test`.
 
 ### Gerar o executável
 
@@ -42,13 +42,11 @@ O arquivo `dist/Turno Zero.exe` pode ser colocado na Área de Trabalho ou enviad
 
 ## Usar com seus próprios agentes
 
-1. Abra o Orca e deixe o comando dele no PATH. Para conferir, rode `orca worktree ps --json` no Windows ou macOS. No Linux, o padrão do app é `orca-ide`. O painel aproveita os worktrees conhecidos pelos logs quando o Orca está fechado ou ausente.
-2. Use o Codex com seu login e o Antigravity com sua conta Google. Depois de um turno com telemetria, a **Central** mostra os contadores. O Turno Zero usa arquivos locais e não pede login, API key ou assinatura adicional.
-3. Em **Missões**, selecione o worktree ou informe seu caminho absoluto. Escolha um orçamento, um objetivo verificável e, se tiver, o consumo de uma entrega anterior de escopo parecido. Crie a missão **antes** do primeiro turno que quer medir.
-4. Prepare uma ordem direcionada ou ampla, copie e cole no agente pelo Orca. Na validação você pode executar o check no terminal sem passar o log inteiro por um modelo. Registre uma evidência curta a cada etapa. Ao final, confirme a revisão atual (por exemplo, o hash do Git) e o uso atribuído.
-5. Se uma sessão aparecer sem worktree, use **Vincular sessões** depois do primeiro turno. A lista mostra os extremos do ID da conversa para conferência. Só contam eventos a partir do início da missão, inclusive de sessões já abertas. Use um worktree dedicado durante a missão para evitar incluir trabalho paralelo.
+Tenha o Orca e a sua CLI instalados e configure ali as sessões do Codex e do Antigravity. Na **Base** ou em **Missões**, descreva o objetivo em um único prompt e clique em **Iniciar missão**. Exemplo: “Monte uma equipe de desenvolvimento, marketing, jurídico e contabilidade para organizar o Real Mercado, com até 120 mil tokens”.
 
-A medalha **Eficiência** exige entrega aprovada dentro do orçamento e consumo inferior à referência informada. **No orçamento** registra a vitória pelo limite da missão. Entregas aprovadas acima do limite continuam no histórico. Se uma correção produzir outra revisão, reabra a validação. O check local mantém o custo de IA em zero nessa etapa.
+O jogo escolhe os papéis por sinais no texto. Uma tarefa comum usa um agente. Um pedido de equipe ativa as especialidades mencionadas. Ao identificar um repositório Git registrado pelo nome, o jogo cria worktrees separados. Pedidos sem um projeto identificado usam pastas isoladas registradas no Orca. A missão fica na fila se o Orca estiver indisponível. Se o provedor pedir uma confirmação, o painel indica que a sessão aguarda no Orca.
+
+O progresso e os resultados aparecem automaticamente. Cada agente produz um pequeno relatório no próprio workspace com o resumo e as verificações ou fontes disponíveis. As entregas concluídas rendem XP. A medalha **Eficiência** usa a medição registrada da missão quando todas as partes foram entregues dentro do orçamento. O jogo sugere um orçamento quando o prompt não menciona um.
 
 ## Ajustes por máquina
 
@@ -61,6 +59,7 @@ Copie `.env.example` para `.env.local` se precisar de caminhos ou porta diferent
 | `CODEX_HOME` | Diretório com `sessions` e `archived_sessions` ou com os próprios logs | `~/.codex` |
 | `ANTIGRAVITY_DIR` | Diretório do Antigravity CLI | `~/.gemini/antigravity-cli` |
 | `ANTIGRAVITY_APP_DIR` | Diretório do Antigravity App | `~/.gemini/antigravity` |
+| `TURNO_ZERO_DATA_DIR` | Diretório de missões e pastas isoladas | `%LOCALAPPDATA%/Turno Zero` no Windows, `$XDG_DATA_HOME/Turno Zero` ou `~/.local/share/Turno Zero` nos demais |
 
 Passe um caminho absoluto em cada variável. Se estiver no WSL ou em outra máquina, execute o servidor onde os logs existem ou aponte as variáveis para raízes locais acessíveis. O coletor não se conecta a hosts remotos do Orca.
 
@@ -68,10 +67,10 @@ Passe um caminho absoluto em cada variável. Se estiver no WSL ou em outra máqu
 
 - **Orçamento de jogo** = entrada sem cache + saída. **Total processado** = orçamento + leituras de cache. Saída já inclui raciocínio quando o provedor o contabiliza nela. O limite da missão é uma meta, sem bloqueio na conta do provedor.
 - Codex soma diferenças entre contadores cumulativos válidos de arquivos JSONL, separa cache da entrada e ignora repetições do mesmo total. Quando o total reinicia, passa a contar o novo trecho. Arquivos comprimidos e logs sem contadores ficam fora desta versão.
-- Antigravity soma as métricas de cada resposta do modelo. Usa uma variante do transcript por conversa. O histórico do CLI ou o pai conhecido fornece o caminho quando disponível. A vinculação manual cobre sessões sem caminho. Gemini CLI independente, conversas remotas e arquivos sem métricas ficam fora desta versão.
-- A Central tem recortes de hoje, 7 ou 30 dias. A coleta da missão acompanha até 30 dias. Contadores podem aparecer com atraso após a gravação local do agente. A janela usa o fuso do servidor para separar dias.
-- Os valores representam uso registrado e comparação com uma referência escolhida. A Central não calcula cobrança, créditos, percentual de limite do plano ou economia em dinheiro.
-- O servidor lê os arquivos e retorna contadores, metadados de sessão e nomes ou caminhos de worktrees para a interface. O navegador armazena as missões localmente. O servidor escuta apenas em `127.0.0.1` e não envia logs ou métricas pela internet.
+- Antigravity soma as métricas de cada resposta do modelo. Usa uma variante do transcript por conversa. O histórico do CLI ou o pai conhecido fornece o caminho quando disponível. A atribuição automática usa os workspaces dedicados. Sessões sem caminho conhecido podem ficar fora da contagem da missão.
+- A Central tem recortes de hoje, 7 ou 30 dias. Contadores podem aparecer com atraso após a gravação local do agente. A janela usa o fuso do servidor para separar dias.
+- Os valores representam os contadores registrados pelas sessões. O jogo usa a medida de entrada sem cache e saída para avaliar o orçamento.
+- As missões ficam no diretório local de dados e retomam após reabrir o jogo. O servidor atende em `127.0.0.1`. As sessões do Orca processam o pedido com o provedor configurado na máquina.
 
 ## Publicar o código no GitHub
 

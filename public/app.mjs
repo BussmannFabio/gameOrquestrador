@@ -1,8 +1,8 @@
 import {
-  steps, providers, budgetSpent, grossUsage, cacheRate, finishMission,
-  buildBrief, training, moves, trainingResult
+  steps, providers, budgetSpent, grossUsage, cacheRate, training, moves, trainingResult
 } from './game.mjs';
 import { agentState, makeTeam, mountOffice, roles } from './office.mjs';
+import { createDispatch, displayMissionState } from './dispatch.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const format = new Intl.NumberFormat('pt-BR');
@@ -43,7 +43,6 @@ let snapshot = null;
 let fetchError = '';
 let requestId = 0;
 let noticeTimer;
-let finishRunning = false;
 let selectedAgent = null;
 let team = [];
 const office = mountOffice({
@@ -51,6 +50,7 @@ const office = mountOffice({
   onSelect: selectAgent,
   onHint: message => { $('#office-interaction').textContent = message; }
 });
+const dispatch = createDispatch({ game, escape, labels, budgetPanel, budgetSpent, save, renderOffice: renderBase });
 
 function save() {
   try {
@@ -83,13 +83,7 @@ function renderConnections() {
 
 async function refresh() {
   const id = ++requestId;
-  const mission = game.mission;
   const query = new URLSearchParams({ days: $('#period').value });
-  if (mission) {
-    query.set('from', mission.startedAt);
-    query.set('workspace', mission.workspace);
-    for (const session of mission.sessions) query.append('session', session);
-  }
   const buttons = document.querySelectorAll('[data-refresh]');
   buttons.forEach(button => { button.disabled = true; button.textContent = 'Atualizando…'; });
   try {
@@ -109,30 +103,34 @@ async function refresh() {
       renderConnections();
       renderBase();
       renderCentral();
-      renderMissionTelemetry();
-      updateMissionOptions();
     }
   }
 }
 
 function renderBase() {
   const workspaces = snapshot?.workspaces ?? [];
-  const agents = workspaces.flatMap(worktree => worktree.agents.map(agent => ({
-    ...agent, id: String(agent.id), worktree: worktree.name, path: worktree.path, branch: worktree.branch
-  })));
-  team = makeTeam(snapshot?.demo ? demoAgents : agents, game.staff);
+  const assignments = dispatch.operations().flatMap(mission => mission.jobs.map(job => ({ ...job, active: mission.active && !mission.demo })));
+  const pathKey = value => value?.replaceAll('\\', '/').toLowerCase();
+  const attached = new Set();
+  const agents = workspaces.flatMap(worktree => worktree.agents.map(agent => {
+    const job = assignments.find(item => item.session === agent.id ||
+      (item.path && pathKey(item.path) === pathKey(worktree.path) && item.provider === agent.provider));
+    if (job) attached.add(job.id);
+    return { ...agent, id: String(agent.id), worktree: worktree.name, path: worktree.path, branch: worktree.branch,
+      roleHint: job?.office, missionState: job?.status };
+  }));
+  const preparing = assignments.filter(job => job.active && !attached.has(job.id) && !['done', 'blocked', 'failed'].includes(job.status))
+    .map(job => ({ id: job.id, label: job.name, state: job.status, roleHint: job.office, missionState: job.status, provider: job.provider, worktree: 'Missão atual' }));
+  const desk = snapshot?.demo ? demoAgents : agents;
+  team = makeTeam([...desk, ...preparing], game.staff);
   if (!team.some(agent => agent.id === selectedAgent)) selectedAgent = null;
   office.render(team, selectedAgent);
   renderRoster();
   if (!$('#office-profile').contains(document.activeElement)) renderAgentProfile();
-  const mission = game.mission;
-  const countNow = snapshot?.mission?.totals;
-  $('#office-mission').innerHTML = mission ?
-    `<section class="panel"><header class="panel-header"><div><p class="small muted">Missão em andamento</p><h2>${escape(mission.title)}</h2></div></header>
-      ${countNow?.events ? `<p class="feedback">${count(budgetSpent(countNow))} / ${count(mission.budget)} tokens do orçamento</p>` : ''}
-      <a class="button primary" href="#missoes">Continuar missão</a></section>` :
-    `<section class="panel"><header class="panel-header"><div><h2>Planeje a próxima entrega</h2><p class="small muted">Escolha um worktree e o limite de tokens da sua equipe.</p></div></header>
-      <div class="actions"><a class="button primary" href="#missoes">Criar missão</a><a class="button" href="#treino">Jogar treino</a></div></section>`;
+}
+
+function personState(agent) {
+  return agent.missionState ? displayMissionState(agent.missionState) : agentState(agent);
 }
 
 function providerName(agent) {
@@ -154,7 +152,7 @@ function renderRoster() {
         button.setAttribute('aria-pressed', String(active));
         button.className = 'agent-row role-' + agent.role + (active ? ' active' : '');
         button.querySelector('strong').textContent = agent.name;
-        button.querySelector('small').textContent = agentState(agent);
+        button.querySelector('small').textContent = personState(agent);
       }
       return;
     }
@@ -163,7 +161,7 @@ function renderRoster() {
     `<div class="agent-roster">${team.map(agent =>
       `<button type="button" class="agent-row role-${agent.role}${agent.id === selectedAgent ? ' active' : ''}" aria-pressed="${agent.id === selectedAgent}" data-agent="${escape(agent.id)}">
         <i class="agent-icon" aria-hidden="true"></i><span><strong>${escape(agent.name)}</strong>
-        <small>${escape(agentState(agent))}</small></span>
+        <small>${escape(personState(agent))}</small></span>
       </button>`).join('')}</div>` :
     `<p class="empty">${snapshot?.orca.online ? 'Nenhuma sessão visível no Orca.' : 'Abra o Orca e atualize para trazer seus agentes para o escritório.'}</p>`;
 }
@@ -172,7 +170,7 @@ function selectAgent(id) {
   const agent = team.find(item => item.id === id);
   if (!agent) return;
   selectedAgent = id;
-  $('#office-interaction').textContent = agent.name + ' · ' + agentState(agent);
+  $('#office-interaction').textContent = agent.name + ' · ' + personState(agent);
   office.render(team, selectedAgent);
   renderRoster();
   renderAgentProfile();
@@ -185,7 +183,7 @@ function renderAgentProfile() {
   if (!agent) return;
   const customName = game.staff?.[agent.id]?.name ?? '';
   profile.innerHTML = `<header class="panel-header"><div><h2 class="wrap">${escape(agent.name)}</h2>
-    <p class="small muted">${escape(providerName(agent))} · ${escape(agentState(agent))}</p></div>
+    <p class="small muted">${escape(providerName(agent))} · ${escape(personState(agent))}</p></div>
     <span class="pill">${roles[agent.role].name}</span></header>
     <p class="small muted wrap">${escape(agent.worktree)}${agent.branch ? ' · ' + escape(agent.branch) : ''}</p>
     ${agent.label ? `<p class="small muted wrap agent-context">${escape(agent.label)}</p>` : ''}
@@ -283,142 +281,6 @@ function stepLine(stage) {
     `<li class="${index === stage ? 'current' : index < stage ? 'done' : ''}" ${index === stage ? 'aria-current="step"' : ''}>${step.title}</li>`).join('')}</ol>`;
 }
 
-function renderHistory() {
-  if (!game.history.length) return '<p class="empty">Suas entregas aprovadas e os resultados de orçamento aparecem aqui.</p>';
-  return `<div class="history">${game.history.map(item => `<article>
-      <div class="actions"><span class="pill ${item.spent <= item.budget ? 'good' : 'warn'}">${escape(item.medal)}</span>
-      <span class="muted small">${dateTime.format(item.endedAt)}</span></div>
-      <h3>${escape(item.title)}</h3>
-      <p class="small muted">${count(item.spent)} / ${count(item.budget)} tokens · revisão ${escape(item.revision.slice(0, 12))}</p>
-      ${item.delta === null ? '' : `<p class="small muted">${count(Math.abs(item.delta))} tokens ${item.delta >= 0 ? 'abaixo' : 'acima'} da referência.</p>`}
-      <details><summary>Ver evidências</summary><ul class="evidence-list">${item.evidence.map((value, index) => `<li><strong>${steps[index].title}</strong><p>${escape(value)}</p></li>`).join('')}</ul></details>
-    </article>`).join('')}</div>`;
-}
-
-function missionSetup() {
-  return `<div class="two-col">
-    <section class="panel">
-      <header class="panel-header"><div><h2>Nova missão</h2><p class="muted small">Defina um resultado verificável e o limite da partida.</p></div></header>
-      <form class="form" id="new-mission">
-        <label>Objetivo<input name="title" maxlength="110" required placeholder="Ex. Corrigir o corte da logo na prévia mobile"></label>
-        <label>Critério de aceitação<textarea name="acceptance" maxlength="420" required placeholder="Ex. A logo cabe em 360 px e o check local passa."></textarea></label>
-        <label>Worktree detectado<select name="workspace" id="workspaces"><option value="">Selecionar worktree</option></select></label>
-        <label id="manual-path-label">Ou informe o caminho local<input name="manual" maxlength="450" autocomplete="off" placeholder="Caminho absoluto do worktree"></label>
-        <div class="fields">
-          <label>Orçamento em tokens<input name="budget" type="number" min="1" max="1000000000" step="1" value="150000" required></label>
-          <label>Referência anterior <small>Opcional · missão de escopo parecido</small><input name="baseline" type="number" min="1" max="1000000000" step="1" placeholder="Ex. 200000"></label>
-        </div>
-        <button class="button primary" type="submit">Começar missão</button>
-      </form>
-    </section>
-    <section class="panel"><header class="panel-header"><h2>Histórico</h2></header>${renderHistory()}</section>
-  </div>`;
-}
-
-function missionSteps(mission) {
-  const stage = mission.evidence.findIndex(value => !value);
-  const step = steps[stage];
-  const revision = stage === 2 ? `<label>Revisão validada<input name="revision" maxlength="90" required placeholder="Hash do commit ou identificador do artefato"></label>` : '';
-  const evidence = mission.evidence.map((value, index) => value ? `<li><strong>${steps[index].title}</strong><p>${escape(value)}</p>
-    <button class="button quiet" type="button" data-reopen="${index}">Refazer a partir daqui</button></li>` : '').join('');
-  return `${stepLine(stage < 0 ? 3 : stage)}
-    ${step ? `<div class="current-step">
-      <h3>${step.title}</h3><p class="muted">${step.detail}</p>
-      <form id="brief-form" class="form">
-        <div class="fields">
-          <label>Executar com<select name="agent">${Object.entries(labels).map(([key, name]) => `<option value="${key}" ${key === ['antigravity', 'codex', 'local'][stage] ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
-          <label>Escopo da ordem<select name="strategy"><option value="compact">Direcionado</option><option value="broad">Amplo</option></select></label>
-        </div>
-        <button class="button" type="button" id="prepare-brief">Preparar ordem</button>
-        <div class="copy-box" id="copy-box" hidden>
-          <p class="hint small muted" id="brief-hint"></p>
-          <label>Ordem preparada<textarea id="brief" readonly></textarea></label>
-          <button class="button" type="button" id="copy-brief">Copiar ordem</button>
-        </div>
-      </form>
-      <form id="evidence-form" class="form">
-        <label>${step.evidence}<textarea name="evidence" maxlength="480" required></textarea></label>${revision}
-        <button class="button primary" type="submit">Registrar evidência</button>
-      </form>
-    </div>` : `<form id="finish-form" class="form">
-      <label>Revisão que você vai aprovar<input name="revision" maxlength="90" required value="${escape(mission.revision)}"></label>
-      <p class="small muted">Validação registrada na revisão ${escape(mission.validatedRevision)}.</p>
-      <label class="checkline"><input type="checkbox" name="attested" required>Revisei as evidências e confirmei que o uso registrado corresponde à missão.</label>
-      <button type="submit" class="button primary">Aprovar entrega</button>
-    </form>`}
-    ${evidence ? `<ul class="evidence-list" aria-label="Evidências registradas">${evidence}</ul>` : ''}`;
-}
-
-function renderMission() {
-  const mission = game.mission;
-  const content = $('#mission-content');
-  if (!mission) {
-    content.innerHTML = missionSetup();
-  } else {
-    content.innerHTML = `<div class="two-col">
-      <section class="panel">
-        <header class="panel-header"><div><h2 class="wrap">${escape(mission.title)}</h2><p class="muted small wrap">${escape(mission.workspace || 'Vínculo manual de sessões')}</p></div></header>
-        <p class="feedback">${escape(mission.acceptance)}</p>${missionSteps(mission)}
-      </section>
-      <div class="stack">
-        <div id="mission-telemetry"></div>
-        <section class="panel">
-          <header class="panel-header"><div><h2>Vincular sessões</h2><p class="muted small">Inclua sessões cujo caminho o coletor ainda desconhece. Só entra o uso desde a abertura da missão.</p></div></header>
-          <form id="attach-form" class="form">
-            <label>Sessão recente<select name="session" id="available-sessions"><option value="">Selecionar sessão</option></select></label>
-            <button class="button" type="submit">Vincular sessão</button>
-          </form>
-          <div id="linked-sessions"></div>
-        </section>
-        <details class="panel"><summary>Encerrar sem aprovação</summary><p class="small muted">Retira esta missão do painel ativo.</p>
-          <button class="button quiet" type="button" id="discard">Abandonar missão</button></details>
-      </div>
-    </div>`;
-  }
-  renderMissionTelemetry();
-  updateMissionOptions();
-}
-
-function updateMissionOptions() {
-  if (!snapshot) return;
-  const available = $('#available-sessions');
-  const workspaces = $('#workspaces');
-  if (workspaces && document.activeElement !== workspaces) {
-    const selected = workspaces.value;
-    workspaces.innerHTML = '<option value="">Selecionar worktree</option>' + snapshot.workspaces.map(item =>
-      `<option value="${escape(item.path)}">${escape(item.name)}${item.branch ? ' · ' + escape(item.branch) : ''}</option>`).join('');
-    workspaces.value = selected;
-  }
-  const mission = game.mission;
-  if (!mission || !available) return;
-  if (document.activeElement !== available) {
-    const selected = available.value;
-    available.innerHTML = '<option value="">Selecionar sessão</option>' + snapshot.catalog
-      .filter(session => session.lastAt >= mission.startedAt && !mission.sessions.includes(session.id))
-      .map(session => `<option value="${escape(session.id)}">${labels[session.provider]} · ${escape(leaf(session.path) ?? 'Sem worktree')} · ${escape(sessionLabel(session.id))}</option>`).join('');
-    available.value = selected;
-  }
-  $('#linked-sessions').innerHTML = mission.sessions.length ? `<ul class="evidence-list">${mission.sessions.map(id => `
-    <li class="actions"><span class="small">${labels[id.split(':')[0]]} · ${escape(sessionLabel(id))}</span>
-    <button class="button quiet" type="button" data-unlink="${escape(id)}">Desvincular</button></li>`).join('')}</ul>` : '';
-}
-
-function renderMissionTelemetry() {
-  const node = $('#mission-telemetry');
-  const mission = game.mission;
-  if (!node || !mission) return;
-  const usage = snapshot?.mission?.totals;
-  const worktree = snapshot?.workspaces.find(item => item.path === mission.workspace);
-  const active = worktree?.agents.filter(agent => agent.state === 'working' && !agent.interrupted).length;
-  node.innerHTML = budgetPanel(mission.budget, usage?.events ? budgetSpent(usage) : null, mission.baseline, usage) +
-    `<section class="panel"><header class="panel-header"><div><h2>Uso da missão</h2>
-    <p class="small muted">Desde ${dateTime.format(mission.startedAt)}${active ? ' · ' + active + ' agente(s) trabalhando' : ''}</p></div></header>
-    ${snapshot?.missionCoverage === 'outside' ? '<p class="empty warn">A missão começou fora da janela de 30 dias do coletor.</p>' : ''}
-    ${fetchError ? `<p class="empty error">${fetchError}</p>` : ''}
-    ${providerBreakdown(snapshot?.mission?.byProvider)}
-    <p class="small muted">${snapshot?.mission?.sessions ? count(snapshot.mission.sessions) + ' sessão(ões) incluída(s).' : 'Quando terminar o primeiro turno, atualize e confira o vínculo da sessão.'}</p>
-    </section>`;
-}
 
 function renderTraining() {
   const result = trainingResult(game.choices);
@@ -457,103 +319,27 @@ function route() {
   document.title = ({ base: 'Base', central: 'Central', missoes: 'Missões', treino: 'Treino' })[view] + ' · Turno Zero';
   office.show(view === 'base');
   if (view === 'base') renderBase();
-}
-
-function startMission(form) {
-  const title = form.get('title').trim();
-  const acceptance = form.get('acceptance').trim();
-  if (!title || !acceptance) return notice('Preencha o objetivo e o critério de aceitação.');
-  const workspace = form.get('workspace') || form.get('manual').trim();
-  if (workspace && !/^([A-Za-z]:[\\/]|[\\/]|file:)/.test(workspace)) return notice('Informe um caminho absoluto de workspace.');
-  game.mission = {
-    title, acceptance, workspace, budget: Number(form.get('budget')), baseline: Number(form.get('baseline')) || null,
-    startedAt: Date.now(), sessions: [], evidence: Array(steps.length).fill(''), revision: '', validatedRevision: ''
-  };
-  save();
-  if (snapshot) snapshot.mission = null;
-  renderMission();
-  void refresh();
-}
-
-function recordEvidence(form) {
-  const mission = game.mission;
-  if (!mission) return;
-  const text = form.get('evidence').trim();
-  if (!text) return notice('Escreva uma evidência para avançar.');
-  const index = mission.evidence.findIndex(item => !item);
-  if (index < 0) return;
-  if (index === steps.length - 1) {
-    const revision = form.get('revision').trim();
-    if (!revision) return notice('Informe a revisão que foi validada.');
-    mission.revision = revision;
-    mission.validatedRevision = revision;
-  }
-  mission.evidence[index] = text;
-  save();
-  renderMission();
-  void refresh();
-}
-
-async function closeMission(form, button) {
-  const mission = game.mission;
-  if (finishRunning || !mission) return;
-  mission.revision = form.get('revision').trim();
-  save();
-  if (mission.revision !== mission.validatedRevision) return notice('A revisão mudou. Refaça a validação antes de aprovar.');
-  finishRunning = true;
-  button.disabled = true;
-  try {
-    const current = await refresh();
-    if (game.mission !== mission) return;
-    if (!current) return notice('Atualize o uso local antes de aprovar.');
-    const totals = current.mission?.totals;
-    const result = finishMission(mission, totals, form.get('attested') === 'on');
-    if (result.error) return notice(result.error);
-    game.history.unshift({ ...mission, ...result, usage: totals, endedAt: Date.now() });
-    game.mission = null;
-    save();
-    renderMission();
-    notice('Entrega registrada · ' + result.medal);
-  } finally {
-    finishRunning = false;
-    button.disabled = false;
-  }
+  if (view === 'base' || view === 'missoes') dispatch.render(true);
 }
 
 document.addEventListener('submit', event => {
   const form = event.target;
-  const { id } = form;
-  if (!['new-mission', 'evidence-form', 'finish-form', 'attach-form', 'brief-form', 'agent-profile-form'].includes(id)) return;
+  if (form.id !== 'agent-profile-form') return;
   event.preventDefault();
   const data = new FormData(form);
-  if (id === 'agent-profile-form') {
-    const role = data.get('role');
-    if (!selectedAgent || !Object.hasOwn(roles, role)) return;
-    game.staff = { ...game.staff, [selectedAgent]: { name: data.get('name').trim(), role } };
-    save();
-    renderBase();
-    selectAgent(selectedAgent);
-    notice('Ficha atualizada.');
-    return;
-  }
-  if (id === 'new-mission') startMission(data);
-  if (id === 'evidence-form') recordEvidence(data);
-  if (id === 'finish-form') void closeMission(data, form.querySelector('button[type="submit"]'));
-  if (id === 'attach-form' && game.mission) {
-    const session = data.get('session');
-    if (!snapshot?.catalog.some(item => item.id === session) || game.mission.sessions.includes(session)) return notice('Selecione uma sessão recente.');
-    if (game.mission.sessions.length >= 25) return notice('O limite é de 25 sessões vinculadas por missão.');
-    game.mission.sessions.push(session);
-    save();
-    updateMissionOptions();
-    void refresh();
-  }
+  const role = data.get('role');
+  if (!selectedAgent || !Object.hasOwn(roles, role)) return;
+  game.staff = { ...game.staff, [selectedAgent]: { name: data.get('name').trim(), role } };
+  save();
+  renderBase();
+  selectAgent(selectedAgent);
+  notice('Ficha atualizada.');
 });
 
 document.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.hasAttribute('data-refresh')) void refresh();
+  if (button.hasAttribute('data-refresh')) { void refresh(); void dispatch.refresh(); }
   if (button.dataset.agent) selectAgent(button.dataset.agent);
   if (button.hasAttribute('data-move') && game.choices.length < moves.length) {
     game.choices.push(Number(button.dataset.move));
@@ -565,51 +351,13 @@ document.addEventListener('click', async event => {
     save();
     renderTraining();
   }
-  if (button.id === 'prepare-brief' && game.mission) {
-    const data = new FormData($('#brief-form'));
-    const stage = game.mission.evidence.findIndex(item => !item);
-    const current = snapshot?.mission?.totals;
-    $('#brief').value = buildBrief(game.mission, stage, data.get('strategy'), current?.events ? budgetSpent(current) : null);
-    $('#brief-hint').textContent = data.get('agent') === 'local' ?
-      'Use a ordem como roteiro no terminal do worktree. Registre o comando e o resultado.' :
-      'Cole a ordem no ' + labels[data.get('agent')] + ' pelo Orca, no worktree da missão.';
-    $('#copy-box').hidden = false;
-  }
-  if (button.id === 'copy-brief') {
-    const field = $('#brief');
-    try {
-      await navigator.clipboard.writeText(field.value);
-      notice('Ordem copiada.');
-    } catch {
-      field.select();
-      notice('Use o atalho do seu sistema para copiar o texto selecionado.');
-    }
-  }
-  if (button.dataset.reopen != null && game.mission && !finishRunning) {
-    const index = Number(button.dataset.reopen);
-    game.mission.evidence.fill('', index);
-    game.mission.validatedRevision = '';
-    save();
-    renderMission();
-  }
-  if (button.dataset.unlink && game.mission && !finishRunning) {
-    game.mission.sessions = game.mission.sessions.filter(id => id !== button.dataset.unlink);
-    save();
-    updateMissionOptions();
-    void refresh();
-  }
-  if (button.id === 'discard' && !finishRunning && confirm('Abandonar a missão ativa?')) {
-    game.mission = null;
-    save();
-    renderMission();
-    void refresh();
-  }
 });
 
 $('#period').addEventListener('change', refresh);
 window.addEventListener('hashchange', route);
-renderMission();
 renderTraining();
 route();
 void refresh();
-setInterval(() => { if (!document.hidden && !finishRunning) void refresh(); }, 15_000);
+void dispatch.refresh();
+setInterval(() => { if (!document.hidden) void refresh(); }, 15_000);
+setInterval(() => { if (!document.hidden) void dispatch.refresh(); }, 3000);

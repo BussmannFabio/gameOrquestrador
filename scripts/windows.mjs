@@ -24,7 +24,7 @@ async function existingInstance(address) {
     });
     if (!health.ok) return false;
     const data = await health.json();
-    return data.app === 'turno-zero' && data.demo === demo;
+    return data.app === 'turno-zero' && data.demo === demo && data.protocol === 2;
   } catch {
     return false;
   }

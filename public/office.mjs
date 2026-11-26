@@ -7,7 +7,8 @@ export const roles = {
   manager: { name: 'Gerente', color: '#ffd675', room: [20, 20, 204, upper], wall: '#543e56', trim: '#a97e90' },
   executor: { name: 'Executor', color: '#bba5ff', room: [264, 20, 204, upper], wall: '#344353', trim: '#71879d' },
   marketing: { name: 'Marketing', color: '#74e6c5', room: [20, 164, 204, ground], wall: '#3a554f', trim: '#68958a' },
-  legal: { name: 'Jurídico', color: '#ffacad', room: [264, 164, 204, ground], wall: '#594555', trim: '#9c7c9d' }
+  legal: { name: 'Jurídico', color: '#ffacad', room: [264, 164, 204, ground], wall: '#594555', trim: '#9c7c9d' },
+  accounting: { name: 'Contabilidade', color: '#f9bd83' }
 };
 
 const stateNames = {
@@ -32,8 +33,10 @@ export function makeTeam(agents, overrides = {}) {
   for (const agent of agents) if (!unique.has(agent.id)) unique.set(agent.id, agent);
   const team = [...unique.values()].sort((a, b) => a.id.localeCompare(b.id)).map(agent => {
     const custom = Object.hasOwn(overrides, agent.id) ? overrides[agent.id] : null;
-    const chosen = custom && Object.hasOwn(roles, custom.role);
-    const role = chosen ? custom.role : classify([agent.label, agent.worktree].filter(Boolean).join(' '));
+    const override = custom && Object.hasOwn(roles, custom.role) ? custom.role : null;
+    const suggested = Object.hasOwn(roles, agent.roleHint) ? agent.roleHint : null;
+    const chosen = Boolean(override || suggested);
+    const role = override || suggested || classify([agent.label, agent.worktree].filter(Boolean).join(' '));
     return { ...agent, role, chosen, customName: typeof custom?.name === 'string' ? custom.name.trim() : '' };
   });
   if (!team.some(agent => agent.role === 'manager')) {
@@ -63,8 +66,8 @@ export function makeTeam(agents, overrides = {}) {
 }
 
 export function placeTeam(team) {
-  return Object.entries(roles).flatMap(([role, { room: [left, , roomWidth, floor] }]) => {
-    const members = team.filter(agent => agent.role === role);
+  return Object.entries(roles).filter(([, role]) => role.room).flatMap(([role, { room: [left, , roomWidth, floor] }]) => {
+    const members = team.filter(agent => agent.role === role || role === 'legal' && agent.role === 'accounting');
     const rowLength = 9;
     const rows = Math.ceil(members.length / rowLength);
     const rowGap = Math.min(19, 73 / Math.max(1, rows - 1));
@@ -178,7 +181,7 @@ function paintOffice(ctx) {
     for (let dx = 12; dx <= w - 12; dx += 14) box(x + dx, y + 4, 2, 22, '#393b54');
     box(x - 2, y + 28, w + 4, 3, '#98859f');
   };
-  for (const [role, { room: [left, top, size, floor], wall, trim, color }] of Object.entries(roles)) {
+  for (const [role, { room: [left, top, size, floor], wall, trim, color }] of Object.entries(roles).filter(([, role]) => role.room)) {
     box(left - 3, top - 3, size + 6, floor - top + 13, '#282233');
     box(left, top, size, floor - top, wall);
     box(left, top, size, 3, trim);
