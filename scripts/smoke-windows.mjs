@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 
 const executable = process.argv[2]
   ? path.resolve(process.argv[2])
-  : fileURLToPath(new URL('../dist/Turno%20Zero.exe', import.meta.url));
+  : fileURLToPath(new URL('../dist/ValeMind.exe', import.meta.url));
 const probe = createServer();
 const port = await new Promise((resolve, reject) => {
   probe.once('error', reject);
@@ -36,12 +36,15 @@ try {
   const address = 'http://127.0.0.1:' + port;
   const home = await fetch(address);
   assert.equal(home.status, 200);
-  assert.match(await home.text(), /Base de operações/);
-  for (const route of ['/app.mjs', '/dispatch.mjs', '/office.mjs', '/game.mjs', '/styles.css']) {
+  const html = await home.text();
+  assert.match(html, /Base de operações/);
+  assert.match(html, /Vale<span class="brand-mind">Mind<\/span>/);
+  for (const route of ['/app.mjs', '/dispatch.mjs', '/office.mjs', '/game.mjs', '/styles.css', '/logo.png', '/favicon.ico']) {
     assert.equal((await fetch(address + route)).status, 200);
   }
   const health = await (await fetch(address + '/api/health')).json();
-  assert.deepEqual(health, { app: 'turno-zero', demo: true, protocol: 2 });
+  assert.equal(health.brand, 'valemind');
+  assert.equal(health.demo, true);
   const state = await (await fetch(address + '/api/state')).json();
   assert.equal(state.demo, true);
   assert.equal(state.overview.totals.events, 0);
@@ -60,9 +63,10 @@ try {
   assert.equal(mission?.id, id);
   assert.equal(mission?.completed, 1);
   assert.equal(mission?.jobs[0].status, 'done');
+  assert.equal(mission?.jobs[0].discarded, true);
   const duplicate = await promisify(execFile)(executable, args, { ...options, timeout: 8000 });
   assert.match(duplicate.stdout, /já aberto/);
-  console.log('Executável validado sem Node no PATH, com missão automática de treino e reabertura.');
+  console.log('ValeMind.exe validado com sucesso (ícone, ativos, missão simulada e reabertura).');
 } finally {
   child.kill();
 }

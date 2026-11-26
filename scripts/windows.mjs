@@ -2,7 +2,7 @@ import { getAsset } from 'node:sea';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { appAddress, loadConfiguration, startTurnoZero } from '../lib/server.mjs';
+import { appAddress, loadConfiguration, startValeMind } from '../lib/server.mjs';
 
 const args = process.argv.slice(2);
 const demo = args.includes('--demo');
@@ -24,26 +24,28 @@ async function existingInstance(address) {
     });
     if (!health.ok) return false;
     const data = await health.json();
-    return data.app === 'turno-zero' && data.demo === demo && data.protocol === 2;
+    return (data.app === 'turno-zero' || data.brand === 'valemind') && data.demo === demo && data.protocol === 2;
   } catch {
     return false;
   }
 }
 
 async function main() {
-  process.title = 'Turno Zero';
-  loadConfiguration(path.join(path.dirname(process.execPath), 'Turno Zero.env'));
+  process.title = 'ValeMind';
+  const execDir = path.dirname(process.execPath);
+  loadConfiguration(path.join(execDir, 'Turno Zero.env'));
+  loadConfiguration(path.join(execDir, 'ValeMind.env'));
   const port = Number(process.env.PORT ?? 4321);
   const address = appAddress(port);
   try {
-    await startTurnoZero({ readAsset: file => Buffer.from(getAsset(file)), port, demo });
-    console.log('Turno Zero disponível em ' + address.origin + '. Feche esta janela para encerrar.');
+    await startValeMind({ readAsset: file => Buffer.from(getAsset(file)), port, demo });
+    console.log('ValeMind disponível em ' + address.origin + '. Feche esta janela para encerrar.');
   } catch (error) {
     if (error.code !== 'EADDRINUSE') throw error;
     if (!(await existingInstance(address))) {
-      throw new Error('Porta ' + port + ' em uso. Feche a outra aplicação ou defina PORT no arquivo Turno Zero.env.');
+      throw new Error('Porta ' + port + ' em uso. Feche a outra aplicação ou defina PORT no arquivo ValeMind.env.');
     }
-    console.log('Turno Zero já aberto em ' + address.origin + '.');
+    console.log('ValeMind já aberto em ' + address.origin + '.');
   }
   if (autoOpen) openBrowser(address);
 }

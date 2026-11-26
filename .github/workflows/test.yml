@@ -29,5 +29,5 @@ jobs:
       - run: npm run test:windows
       - uses: actions/upload-artifact@v4
         with:
-          name: turno-zero-windows-x64
-          path: dist/Turno Zero.exe
+          name: valemind-windows-x64
+          path: dist/ValeMind.exe

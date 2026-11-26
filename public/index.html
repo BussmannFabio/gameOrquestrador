@@ -1,104 +1,199 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <title>Turno Zero</title>
+  <title>ValeMind. | Escritório Virtual &amp; Operações</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.mjs"></script>
 </head>
 <body>
   <a class="skip" href="#conteudo">Pular para o conteúdo</a>
-  <div class="shell">
-    <aside class="sidebar">
-      <a class="brand" href="#base" aria-label="Turno Zero, base">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <span>Turno <b>Zero</b></span>
+
+  <header class="site-header">
+    <div class="header-container">
+      <a class="brand" href="#base" aria-label="ValeMind — Escritório Virtual">
+        <img src="/logo.png" width="44" height="31" alt="Logo ValeMind">
+        <span>Vale<span class="brand-mind">Mind</span><span class="brand-dot">.</span></span>
       </a>
-      <nav class="nav" aria-label="Navegação principal">
-        <a href="#base" data-view="base"><span class="nav-icon base-icon" aria-hidden="true"></span>Base</a>
-        <a href="#central" data-view="central"><span class="nav-icon overview-icon" aria-hidden="true"></span>Central</a>
-        <a href="#missoes" data-view="missoes"><span class="nav-icon mission-icon" aria-hidden="true"></span>Missões</a>
-        <a href="#treino" data-view="treino"><span class="nav-icon training-icon" aria-hidden="true"></span>Treino</a>
+
+      <nav class="main-nav" aria-label="Navegação principal">
+        <a href="#base" data-view="base">Escritório</a>
+        <a href="#projetos" data-view="projetos">Projetos</a>
+        <a href="#acervo" data-view="acervo">Prévias &amp; Contratos</a>
+        <a href="#missoes" data-view="missoes">Operações</a>
+        <a href="#central" data-view="central">Telemetria</a>
+        <a href="#treino" data-view="treino">Simulador</a>
       </nav>
-      <section class="connections" aria-label="Conexões locais">
-        <p class="eyebrow">Fontes locais</p>
-        <div id="connections"><p class="muted">Consultando registros…</p></div>
-      </section>
-    </aside>
 
-    <main id="conteudo">
-      <section id="base" class="view" aria-labelledby="base-title">
-        <header class="page-head">
-          <div>
-            <p class="eyebrow">Turno Zero</p>
-            <h1 id="base-title">Base de operações</h1>
-            <p class="subtitle">Gerencie a equipe e acompanhe a atividade dos agentes no Orca.</p>
-          </div>
-          <button type="button" class="button" data-refresh>Atualizar</button>
-        </header>
-        <div class="base-layout">
-          <div class="office-stage">
-            <div class="office" role="region" aria-label="Escritório de dois andares" aria-describedby="office-help">
-              <canvas id="office-art" width="488" height="300" aria-hidden="true"></canvas>
-              <div class="office-signs" aria-hidden="true"><span>Gerência</span><span>Execução</span><span>Marketing</span><span>Jurídico e Contábil</span></div>
-            </div>
-            <ul id="office-activity" class="office-activity" aria-label="Atividade no escritório"></ul>
-            <p class="small muted" id="office-help">Selecione um agente no cenário ou na lista da equipe para abrir sua ficha.</p>
-            <p class="small muted" id="office-interaction" role="status"></p>
-          </div>
-          <div class="stack" id="base-status">
-            <div id="office-mission"></div>
-            <section class="panel" id="office-agents" aria-labelledby="office-agents-title">
-              <header class="panel-header"><div><h2 id="office-agents-title">Equipe do escritório</h2><p class="small muted" id="office-count">Consultando o Orca…</p></div></header>
-              <div id="office-agent-list"></div>
-            </section>
-            <section class="panel" id="office-profile" aria-label="Ficha do agente" hidden></section>
-          </div>
+      <div class="header-actions">
+        <div id="header-quota-pill" class="quota-pill" title="Status dos orquestradores"></div>
+        <button type="button" class="button quiet icon-btn" id="theme-toggle" aria-label="Alternar modo claro ou escuro" title="Alternar modo claro / escuro">
+          <span id="theme-toggle-label">Modo Escuro</span>
+        </button>
+        <a class="button quiet btn-site" href="https://valemind.tech/" target="_blank" rel="noopener">valemind.tech ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="conteudo" class="page-shell">
+    <!-- ESCRITÓRIO VIRTUAL -->
+    <section id="base" class="view" aria-labelledby="base-title">
+      <header class="page-head">
+        <div>
+          <p class="eyebrow"><span class="status-dot"></span> Engenharia de Software &amp; Operações</p>
+          <h1 id="base-title">Base de operações<span class="accent">.</span></h1>
+          <p class="subtitle">Equipe fixa da ValeMind coordenada por Sol 6.2 e Carbon, com alocação sob demanda de estagiários e arquivamento automático de entregas.</p>
         </div>
-      </section>
-
-      <section id="central" class="view" aria-labelledby="central-title" hidden>
-        <header class="page-head">
-          <div>
-            <p class="eyebrow">Telemetria local</p>
-            <h1 id="central-title">Central de tokens</h1>
-            <p class="subtitle">Acompanhe o contexto, o cache e a saída dos seus agentes.</p>
-          </div>
-          <div class="actions">
-            <label class="visually-hidden" for="period">Período</label>
-            <select id="period"><option value="1">Hoje</option><option value="7" selected>Últimos 7 dias</option><option value="30">Últimos 30 dias</option></select>
-            <button type="button" class="button" data-refresh>Atualizar</button>
-          </div>
-        </header>
-        <div id="central-data" class="stack"><p class="empty">Lendo os contadores locais…</p></div>
-      </section>
-
-      <section id="missoes" class="view" aria-labelledby="mission-title" hidden>
-        <header class="page-head">
-          <div>
-            <p class="eyebrow">Operações</p>
-            <h1 id="mission-title">Missões</h1>
-            <p class="subtitle">Diga o que precisa. A equipe cuida da missão.</p>
-          </div>
+        <div class="actions">
+          <div id="connections" class="connections-inline"></div>
           <button type="button" class="button" data-refresh>Atualizar</button>
-        </header>
-        <div id="mission-content" class="stack"></div>
-      </section>
+        </div>
+      </header>
 
-      <section id="treino" class="view" aria-labelledby="training-title" hidden>
-        <header class="page-head">
-          <div>
-            <p class="eyebrow">Simulação</p>
-            <h1 id="training-title">Treino</h1>
-            <p class="subtitle">Experimente as decisões da missão com custos fictícios e sem chamadas de IA.</p>
+      <div class="base-layout">
+        <div class="office-stage">
+          <div class="office" role="region" aria-label="Planta do escritório virtual da ValeMind" aria-describedby="office-help">
+            <canvas id="office-art" width="540" height="520" aria-hidden="true"></canvas>
+            <div class="office-signs" aria-hidden="true">
+              <span class="sign-manager">Orquestrador</span>
+              <span class="sign-tech">Engenharia &amp; Estagiários</span>
+              <span class="sign-legal">Jurídico</span>
+              <span class="sign-marketing">Marketing &amp; Design</span>
+              <span class="sign-accounting">Contábil &amp; Estratégia</span>
+            </div>
           </div>
-        </header>
-        <div id="training-content"></div>
-      </section>
-      <div id="notice" class="notice" role="status"></div>
-    </main>
+
+          <div class="office-toolbar">
+            <ul id="office-activity" class="office-activity" aria-label="Atividade no escritório"></ul>
+            <div class="quick-vault-links">
+              <button type="button" class="button quiet btn-sm" data-goto-vault="design_marketing">🎨 Prévias de Design (Marketing)</button>
+              <button type="button" class="button quiet btn-sm" data-goto-vault="legal_contracts">⚖️ Contratos (Jurídico)</button>
+            </div>
+          </div>
+          <p class="small muted" id="office-help">Clique em qualquer integrante da equipe fixa ou estagiário na planta para abrir sua ficha e entregas do setor.</p>
+          <p class="small muted" id="office-interaction" role="status"></p>
+        </div>
+
+        <div class="stack" id="base-status">
+          <div id="office-mission"></div>
+
+          <section class="panel" id="office-agents" aria-labelledby="office-agents-title">
+            <header class="panel-header compact-head">
+              <div>
+                <h2 id="office-agents-title">Quadro da ValeMind</h2>
+                <p class="small muted" id="office-count">5 cadeiras fixas permanentes</p>
+              </div>
+            </header>
+            <div id="office-agent-list"></div>
+          </section>
+
+          <section class="panel" id="office-profile" aria-label="Ficha do integrante" hidden></section>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROJETOS: PORTFÓLIO ATIVO & LABORATÓRIO -->
+    <section id="projetos" class="view" aria-labelledby="projects-title" hidden>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">Gestão de Portfólio ValeMind</p>
+          <h1 id="projects-title">Portfólio Ativo &amp; Laboratório<span class="accent">.</span></h1>
+          <p class="subtitle">Organize os sistemas em operação e as frentes de descoberta, prévias comerciais e P&amp;D da ValeMind.</p>
+        </div>
+        <div class="actions">
+          <button type="button" class="button primary" id="btn-new-project">+ Novo Projeto</button>
+          <button type="button" class="button" data-refresh>Atualizar</button>
+        </div>
+      </header>
+
+      <div id="project-editor-wrap" hidden></div>
+      <div id="projects-content" class="stack"></div>
+    </section>
+
+    <!-- PRÉVIAS DE DESIGN (MARKETING) & CONTRATOS (JURÍDICO) -->
+    <section id="acervo" class="view" aria-labelledby="vault-title" hidden>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">Entregas Setoriais &amp; Documentação</p>
+          <h1 id="vault-title">Prévias de Design &amp; Contratos<span class="accent">.</span></h1>
+          <p class="subtitle">Acesse em tempo real as prévias visuais/campanhas do Marketing, minutas e contratos do Jurídico e relatórios técnicos salvos pelos estagiários.</p>
+        </div>
+        <div class="actions">
+          <button type="button" class="button" data-quick-brief="marketing">Nova Prévia de Design</button>
+          <button type="button" class="button primary" data-quick-brief="legal">Solicitar Contrato ao Jurídico</button>
+        </div>
+      </header>
+
+      <div id="vault-content" class="stack"></div>
+    </section>
+
+    <!-- OPERAÇÕES / MISSÕES -->
+    <section id="missoes" class="view" aria-labelledby="mission-title" hidden>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">Despacho &amp; Execução</p>
+          <h1 id="mission-title">Operações<span class="accent">.</span></h1>
+          <p class="subtitle">Envie briefings com imagens e arquivos. O Orquestrador coordena estagiários temporários e arquiva toda a documentação ao final.</p>
+        </div>
+        <button type="button" class="button" data-refresh>Atualizar</button>
+      </header>
+      <div id="mission-content" class="stack"></div>
+    </section>
+
+    <!-- TELEMETRIA & QUOTAS -->
+    <section id="central" class="view" aria-labelledby="central-title" hidden>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">Saldo 5h / Semanal &amp; Tokens</p>
+          <h1 id="central-title">Telemetria &amp; Quotas<span class="accent">.</span></h1>
+          <p class="subtitle">Acompanhe a janela restante de 5h e semanal de Sol 6.2 e Carbon, além do consumo local de contexto e cache.</p>
+        </div>
+        <div class="actions">
+          <label class="visually-hidden" for="period">Período</label>
+          <select id="period">
+            <option value="1">Hoje</option>
+            <option value="7" selected>Últimos 7 dias</option>
+            <option value="30">Últimos 30 dias</option>
+          </select>
+          <button type="button" class="button" data-refresh>Atualizar</button>
+        </div>
+      </header>
+      <div id="central-data" class="stack"><p class="empty">Consultando indicadores locais…</p></div>
+    </section>
+
+    <!-- SIMULADOR -->
+    <section id="treino" class="view" aria-labelledby="training-title" hidden>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">Laboratório de Eficiência</p>
+          <h1 id="training-title">Simulador de Escopo<span class="accent">.</span></h1>
+          <p class="subtitle">Simule escolhas de diagnóstico, contexto e verificação sem consumir tokens dos provedores.</p>
+        </div>
+      </header>
+      <div id="training-content"></div>
+    </section>
+
+    <div id="notice" class="notice" role="status"></div>
+  </main>
+
+  <!-- MODAL DE VISUALIZAÇÃO DE PRÉVIAS DE DESIGN, CONTRATOS E DOCUMENTAÇÃO -->
+  <div id="doc-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="doc-modal-title">
+      <header class="modal-head">
+        <div>
+          <p class="eyebrow" id="doc-modal-eyebrow">Acervo ValeMind</p>
+          <h2 id="doc-modal-title">Visualizador</h2>
+        </div>
+        <div class="actions" id="doc-modal-actions"></div>
+      </header>
+      <div id="doc-modal-tabs" class="modal-tabs"></div>
+      <div id="doc-modal-body" class="modal-body"></div>
+    </div>
   </div>
 </body>
 </html>
