@@ -837,14 +837,14 @@ export class Office {
     for (const a of real) if (a.kind === 'main' && a.status !== 'offline') sessions.set(a.account, (sessions.get(a.account) ?? 0) + 1);
     const agents = [...real, ...demoAgents].map(trim);
     if (process.env.VALEMIND_OFFICE === '1') {
-      const mapped = agents.flatMap(agent => {
+      const general = { id: 'geral', name: 'Geral' };
+      const mapped = real.filter(agent => agent.kind === 'main' && agent.status !== 'offline' && agent.status !== 'done').map(agent => {
         const room = rooms.find(item => item.id === agent.roomId);
         const project = room && projectForPath(room.path);
-        if (!project || agent.kind !== 'main' || agent.status === 'offline' || agent.status === 'done') return [];
-        const role = teamRole(project.id, agent.title);
-        return role ? [{ ...agent, roomId: project.id, name: role, role }] : [];
+        const role = project && teamRole(project.id, agent.title);
+        return { ...trim(agent), roomId: project?.id ?? general.id, ...(role ? { name: role, role } : {}) };
       });
-      return this.officeSnapshot(now, initialProjects.map((project, slot) => ({
+      return this.officeSnapshot(now, [...initialProjects, general].map((project, slot) => ({
         id: project.id, name: project.name, path: project.id, slot,
         seed: hash32(project.id), createdAt: this.deps.startedAt,
       })), mapped, sessions);

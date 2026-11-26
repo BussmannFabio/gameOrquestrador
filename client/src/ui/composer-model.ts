@@ -8,7 +8,7 @@ import type { AgentInfo, OutboxStatus, Provider } from '../../../shared/types';
 /** Dica para quem tem o recurso ligado, mas a sessão do agente não está com o plugin conectado. */
 export const PLUGIN_HINT = 'Para mandar mensagens daqui: npm run mod:install (plugin habblaud-mensagens)';
 /** A mesma dica para um agente do Codex sem entregador (no modo Node o próprio servidor entrega). */
-export const CODEX_BRIDGE_HINT = 'Para mandar mensagens ao Codex: com o Habblaud no Docker, deixe npm run codex:bridge rodando; no modo Node funciona sozinho';
+export const CODEX_BRIDGE_HINT = 'O histórico está disponível. Para escrever nesta sessão local, deixe o Codex instalado e reabra a ValeMind. Se necessário, defina HABBLAUD_CODEX_BIN com o caminho do executável codex.';
 
 /**
  * - ready: dá para mandar (principal com o plugin conectado, recurso ligado, página local);

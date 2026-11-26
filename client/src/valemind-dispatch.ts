@@ -1,7 +1,19 @@
-const models: Record<string, string[]> = {
-  codex: ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-luna'],
-  gemini: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'],
-  antigravity: ['gemini-4-carbon-high', 'gemini-3.8-flash-low'],
+const models: Record<string, [string, string][]> = {
+  codex: [
+    ['gpt-6.2-sol', 'GPT-6.2 Sol · uso geral'],
+    ['gpt-6.2-astra', 'GPT-6.2 Astra · tarefas complexas'],
+    ['gpt-6-luna', 'GPT-6 Luna · tarefas leves'],
+  ],
+  gemini: [
+    ['gemini-3-pro-preview', 'Gemini 3 Pro · prévia'],
+    ['gemini-3-flash-preview', 'Gemini 3 Flash · prévia'],
+    ['gemini-2.5-pro', 'Gemini 2.5 Pro'],
+    ['gemini-2.5-flash', 'Gemini 2.5 Flash'],
+  ],
+  antigravity: [
+    ['gemini-4-carbon-high', 'Gemini 4 Carbon · alto'],
+    ['gemini-3.8-flash-low', 'Gemini 3.8 Flash · baixo'],
+  ],
 };
 
 export function openDispatch(project: string, role: string, context: string) {
@@ -12,7 +24,8 @@ export function openDispatch(project: string, role: string, context: string) {
     <p data-role></p>
     <form class="vm-dispatch">
       <label>Provedor<select name="provider"><option value="codex">Codex</option><option value="gemini">Gemini CLI</option><option value="antigravity">Gemini via Antigravity</option></select></label>
-      <label>Modelo<input name="model" list="vm-models" maxlength="100" placeholder="Padrão do provedor" /><datalist id="vm-models"></datalist></label>
+      <label>Modelo<select name="model"></select></label>
+      <p class="vm-model-id" aria-live="polite"></p>
       <label>Pasta local do projeto<input name="folder" placeholder="Pasta padrão na Área de Trabalho" /></label>
       <label>Tarefa<textarea name="task" rows="5" required maxlength="9500" placeholder="Descreva a entrega"></textarea></label>
       <button type="submit">Enviar ao Orca</button>
@@ -21,17 +34,18 @@ export function openDispatch(project: string, role: string, context: string) {
   panel.querySelector('[data-role]')!.textContent = role;
   const form = panel.querySelector<HTMLFormElement>('.vm-dispatch')!;
   const provider = form.elements.namedItem('provider') as HTMLSelectElement;
-  const model = form.elements.namedItem('model') as HTMLInputElement;
-  const list = panel.querySelector('datalist')!;
+  const model = form.elements.namedItem('model') as HTMLSelectElement;
+  const modelId = panel.querySelector<HTMLElement>('.vm-model-id')!;
+  function describeModel() {
+    modelId.textContent = model.value ? 'ID no Orca: ' + model.value : 'Usa o modelo configurado no provedor.';
+  }
   function populateModels() {
-    model.value = '';
-    list.replaceChildren(...(models[provider.value] ?? []).map(id => {
-      const option = document.createElement('option');
-      option.value = id;
-      return option;
-    }));
+    model.replaceChildren(new Option('Padrão do provedor', ''),
+      ...(models[provider.value] ?? []).map(([id, label]) => new Option(label, id)));
+    describeModel();
   }
   provider.onchange = populateModels;
+  model.onchange = describeModel;
   populateModels();
   form.onsubmit = async event => {
     event.preventDefault();

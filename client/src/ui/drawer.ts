@@ -618,7 +618,7 @@ class AgentView {
             : TERMINAL_UNAVAILABLE_HINT
           : !live
             ? 'O agente já saiu do escritório.'
-            : `Ver a conversa desta sessão como no ${provider === 'codex' ? 'Codex' : 'terminal do Claude Code'}, ao vivo (T)`,
+            : `Acompanhar a conversa no ${provider === 'codex' ? 'Codex' : 'Claude Code'} e escrever na sessão quando disponível (T)`,
     );
   }
 

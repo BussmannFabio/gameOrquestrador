@@ -44,10 +44,18 @@ function canExecute(p: string): boolean {
 export function findCodexBin(env: NodeJS.ProcessEnv, isExecutable: (p: string) => boolean = canExecute): string | undefined {
   const explicit = env.HABBLAUD_CODEX_BIN?.trim();
   if (explicit) return isExecutable(explicit) ? explicit : undefined;
-  for (const dir of (env.PATH ?? '').split(delimiter)) {
-    if (!dir || !isAbsolute(dir)) continue;
-    const p = join(dir, 'codex');
-    if (isExecutable(p)) return p;
+  const names = process.platform === 'win32' ? ['codex.exe', 'codex'] : ['codex'];
+  for (const entry of (env.PATH ?? env.Path ?? '').split(delimiter)) {
+    const dir = entry.trim().replace(/^"(.*)"$/, '$1');
+    if (!isAbsolute(dir)) continue;
+    for (const name of names) {
+      const candidate = join(dir, name);
+      if (isExecutable(candidate)) return candidate;
+    }
+  }
+  if (process.platform === 'win32' && env.LOCALAPPDATA && isAbsolute(env.LOCALAPPDATA)) {
+    const installed = join(env.LOCALAPPDATA, 'Programs', 'OpenAI', 'Codex', 'bin', 'codex.exe');
+    if (isExecutable(installed)) return installed;
   }
   return undefined;
 }
