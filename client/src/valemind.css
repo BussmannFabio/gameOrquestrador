@@ -1,0 +1,9 @@
+.vm-bar,.vm-projects{font:15px system-ui,sans-serif;color:#e7f5ff;background:#10243a;border:1px solid #365977}
+.vm-bar{position:fixed;z-index:10;left:50%;top:12px;transform:translateX(-50%);display:flex;align-items:center;gap:16px;padding:9px 12px 9px 16px;border-radius:12px;box-shadow:0 8px 24px #0007}
+.vm-bar strong{font-size:19px;letter-spacing:-.04em}.vm-bar span{color:#72e5dc}
+.vm-bar button,.vm-projects button{background:#1c4160;border:1px solid #477898;color:#e7f5ff;padding:8px 10px;border-radius:7px;cursor:pointer}
+.vm-projects{width:min(700px,calc(100% - 28px));box-sizing:border-box;max-height:90dvh;padding:20px;border-radius:16px}
+.vm-projects::backdrop{background:#07111dbd}.vm-projects header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.vm-projects h1{margin:0}.vm-projects h2{font-size:1.1rem}.vm-add{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-top:16px}.vm-add label{display:grid;gap:4px}
+.vm-projects input,.vm-projects select{background:#091725;color:#e7f5ff;border:1px solid #477898;border-radius:7px;padding:8px}
+.vm-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:12px}.vm-columns section{padding:12px;background:#0a1b2d;border-radius:10px}.vm-columns ul{list-style:none;padding:0;margin:0}.vm-columns li{display:grid;gap:6px;overflow-wrap:anywhere;padding:8px 0}.vm-columns button{justify-self:start}
