@@ -1,5 +1,6 @@
 import './valemind.css';
 import { initialProjects } from '../../shared/valemind-projects';
+import { createTeamsPanel } from './valemind-teams';
 
 type Category = 'active' | 'lab';
 type Project = { id: string; name: string; category: Category };
@@ -20,6 +21,12 @@ const bar = document.createElement('div');
 bar.className = 'vm-bar';
 bar.innerHTML = '<strong>Vale<span>Mind</span></strong><button type="button">Projetos</button>';
 document.body.append(bar);
+const teamsPanel = createTeamsPanel();
+const teamsButton = document.createElement('button');
+teamsButton.textContent = 'Equipes';
+teamsButton.onclick = () => teamsPanel.showModal();
+bar.append(teamsButton);
+document.body.append(teamsPanel);
 
 const panel = document.createElement('dialog');
 panel.className = 'vm-projects';
