@@ -1,3 +1,5 @@
+import { initialProjects } from '../../shared/valemind-projects';
+
 const teams = [
   {
     project: 'Vale Mind',
@@ -38,9 +40,10 @@ export function createTeamsPanel() {
   const panel = document.createElement('dialog');
   panel.className = 'vm-projects';
   panel.setAttribute('aria-labelledby', 'vm-teams-title');
-  panel.innerHTML = '<header><h1 id="vm-teams-title">Equipes</h1><form method="dialog"><button>Fechar</button></form></header><p>Papéis do escritório e contexto para usar ao iniciar uma sessão.</p><p role="status"></p>';
+  panel.innerHTML = '<header><h1 id="vm-teams-title">Equipes</h1><form method="dialog"><button>Fechar</button></form></header><p>Copie o contexto, acrescente a tarefa e envie como primeira mensagem em uma nova sessão do Codex na pasta do projeto. A sessão aparece no mapa com o nome da função.</p><p role="status"></p>';
   const status = panel.querySelector<HTMLElement>('[role=status]')!;
   for (const team of teams) {
+    const projectId = initialProjects.find(project => project.name === team.project)!.id;
     const card = document.createElement('section');
     card.className = 'vm-team';
     const title = document.createElement('h2');
@@ -57,7 +60,7 @@ export function createTeamsPanel() {
       copy.setAttribute('aria-label', 'Copiar contexto de ' + name);
       copy.onclick = async () => {
         try {
-          await navigator.clipboard.writeText(`Projeto: ${team.project}\nPapel: ${name}\n${description}\nContexto: ${team.context}`);
+          await navigator.clipboard.writeText(`[VM:${projectId}:${name}]\nProjeto: ${team.project}\nPapel: ${name}\n${description}\nContexto: ${team.context}\n\nTarefa: `);
           status.textContent = 'Contexto copiado.';
         } catch {
           status.textContent = 'Não foi possível acessar a área de transferência.';

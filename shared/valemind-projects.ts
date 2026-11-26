@@ -11,3 +11,8 @@ export function projectForPath(path: string) {
     (project.id === 'erp-kellynha' && segment.includes('kellynha'))
   ));
 }
+
+export function teamRole(projectId: string, title?: string): string | undefined {
+  const match = title?.match(/^\[VM:([^:\]]+):([^\]]+)\]/);
+  return match?.[1] === projectId ? match[2]?.trim() : undefined;
+}

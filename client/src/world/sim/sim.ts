@@ -416,6 +416,7 @@ export class Sim {
     // primeiro passeio só depois de alguns segundos: a carga inicial mostra todos no lugar
     ch.nextOutingAt = now + INITIAL_OUTING_DELAY_MS + idleSitMs(ch.rng, this.options().liveliness) * ch.rng();
     const relaxing =
+      !ch.info.title?.startsWith('[VM:') &&
       ch.mode === 'idle' &&
       !!home &&
       roomsSeated.has(ch.roomId) &&
@@ -1159,6 +1160,7 @@ export class Sim {
     }
     if (ch.atSpot !== ch.homeSpot) return this.planGoHome(ch, now);
     ch.arriving = false;
+    if (ch.info.title?.startsWith('[VM:')) return false;
     if (ch.mode === 'idle' && !isLongIdle(ch.info.status, ch.info.statusSince, now)) {
       if (!ch.nextOutingAt) ch.nextOutingAt = now + idleSitMs(ch.rng, this.options().liveliness);
       if (now >= ch.nextOutingAt) {

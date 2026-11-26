@@ -1,7 +1,7 @@
 // Modelo do escritório: agentes (reais e de demonstração), salas, feed e avisos.
 // Os observadores de fontes (sources/watcher.ts) chamam os métodos de mutação; o hub SSE
 // chama commit() (com throttle) para obter o snapshot novo, o feed e os avisos pendentes.
-import { initialProjects, projectForPath } from '../../shared/valemind-projects';
+import { initialProjects, projectForPath, teamRole } from '../../shared/valemind-projects';
 import type {
   AccountInfo,
   Activity,
@@ -840,7 +840,9 @@ export class Office {
       const mapped = agents.flatMap(agent => {
         const room = rooms.find(item => item.id === agent.roomId);
         const project = room && projectForPath(room.path);
-        return project ? [{ ...agent, roomId: project.id }] : [];
+        if (!project || agent.kind !== 'main' || agent.status === 'offline' || agent.status === 'done') return [];
+        const role = teamRole(project.id, agent.title);
+        return role ? [{ ...agent, roomId: project.id, name: role, role }] : [];
       });
       return this.officeSnapshot(now, initialProjects.map((project, slot) => ({
         id: project.id, name: project.name, path: project.id, slot,
