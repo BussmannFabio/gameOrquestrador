@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advancePlayer, agentState, makeTeam, newPlayer, placeTeam } from '../public/office.mjs';
+import { agentState, animateAgent, makeTeam, officeActivity, placeTeam } from '../public/office.mjs';
 
 test('every session gets a character, with defaults based on work and an available manager', () => {
   const agents = [
@@ -43,23 +43,27 @@ test('an unassigned agent from a populated department fills an empty room', () =
   assert.equal(team.find(agent => agent.id === 'd').role, 'legal');
 });
 
-test('player can move, climb the office stairs and descend through a platform', () => {
-  const player = newPlayer();
-  const keys = { left: false, right: false, up: false, down: false };
-  const run = (steps, pressed = {}) => {
-    for (let frame = 0; frame < steps; frame++) advancePlayer(player, { ...keys, ...pressed }, 1 / 60);
-  };
-  for (let stair = 0; stair < 5; stair++) {
-    run(1, { up: true });
-    run(70);
-    assert.equal(player.floor, 257 - stair * 27);
-  }
-  run(1, { up: true, right: true });
-  run(19, { right: true });
-  run(55);
-  assert.equal(player.floor, 134);
-  assert.ok(player.x > 265);
-  run(1, { down: true });
-  run(65);
-  assert.equal(player.floor, 280);
+test('working agents stay at their desks and idle agents walk and pause', () => {
+  const members = makeTeam([
+    { id: 'worker', roleHint: 'executor', state: 'working' },
+    { id: 'resting', roleHint: 'executor', state: 'done' },
+    { id: 'warning', roleHint: 'executor', state: 'working', interrupted: true },
+    { id: 'pending', roleHint: 'executor', state: 'dispatched' }
+  ]);
+  const placed = new Map(placeTeam(members).map(agent => [agent.id, agent]));
+  const worker = placed.get('worker');
+  const idle = placed.get('resting');
+  const when = (agent, offset) => 80000 - agent.phase * 43 + offset;
+  assert.equal(worker.activity, 'working');
+  assert.equal(idle.activity, 'idle');
+  assert.equal(placed.get('warning').activity, 'attention');
+  assert.equal(placed.get('pending').activity, 'queued');
+  assert.equal(officeActivity({ state: 'unknown' }), null);
+  assert.ok(worker.y < idle.y);
+  assert.equal(animateAgent(worker, when(worker, 1300)).x, worker.x);
+  assert.notEqual(animateAgent(worker, when(worker, 0)).step, animateAgent(worker, when(worker, 160)).step);
+  assert.notEqual(animateAgent(idle, when(idle, 1300)).x, idle.x);
+  assert.equal(animateAgent(idle, when(idle, 1300)).walking, true);
+  assert.equal(animateAgent(idle, when(idle, 6000)).walking, false);
+  assert.deepEqual(animateAgent(idle, when(idle, 1300), true), animateAgent(idle, when(idle, 6000), true));
 });

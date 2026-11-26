@@ -1,7 +1,7 @@
 import {
   steps, providers, budgetSpent, grossUsage, cacheRate, training, moves, trainingResult
 } from './game.mjs';
-import { agentState, makeTeam, mountOffice, roles } from './office.mjs';
+import { agentState, makeTeam, mountOffice, officeActivities, officeActivity, roles } from './office.mjs';
 import { createDispatch, displayMissionState } from './dispatch.mjs';
 
 const $ = (selector) => document.querySelector(selector);
@@ -45,12 +45,9 @@ let requestId = 0;
 let noticeTimer;
 let selectedAgent = null;
 let team = [];
-const office = mountOffice({
-  canvas: $('#office-art'), screen: $('#office-screen'), controls: $('#office-controls'),
-  onSelect: selectAgent,
-  onHint: message => { $('#office-interaction').textContent = message; }
-});
-const dispatch = createDispatch({ game, escape, labels, budgetPanel, budgetSpent, save, renderOffice: renderBase });
+const office = mountOffice({ canvas: $('#office-art'), onSelect: selectAgent });
+const dispatch = createDispatch({ game, escape, labels, budgetPanel, budgetSpent, save, renderOffice: renderBase,
+  getPlanners: () => snapshot?.planners ?? [] });
 
 function save() {
   try {
@@ -101,6 +98,7 @@ async function refresh() {
     if (id === requestId) {
       buttons.forEach(button => { button.disabled = false; button.textContent = 'Atualizar'; });
       renderConnections();
+      dispatch.render();
       renderBase();
       renderCentral();
     }
@@ -109,7 +107,10 @@ async function refresh() {
 
 function renderBase() {
   const workspaces = snapshot?.workspaces ?? [];
-  const assignments = dispatch.operations().flatMap(mission => mission.jobs.map(job => ({ ...job, active: mission.active && !mission.demo })));
+  const assignments = dispatch.operations().flatMap(mission => {
+    const manager = mission.question && mission.jobs.findLast(job => job.role === 'planning');
+    return mission.jobs.map(job => ({ ...job, active: mission.active && !mission.demo, needsAnswer: job === manager }));
+  });
   const pathKey = value => value?.replaceAll('\\', '/').toLowerCase();
   const attached = new Set();
   const agents = workspaces.flatMap(worktree => worktree.agents.map(agent => {
@@ -117,20 +118,45 @@ function renderBase() {
       (item.path && pathKey(item.path) === pathKey(worktree.path) && item.provider === agent.provider));
     if (job) attached.add(job.id);
     return { ...agent, id: String(agent.id), worktree: worktree.name, path: worktree.path, branch: worktree.branch,
-      roleHint: job?.office, missionState: job?.status };
+      roleHint: job?.office, state: job?.needsAnswer ? 'needs-you' : agent.state };
   }));
-  const preparing = assignments.filter(job => job.active && !attached.has(job.id) && !['done', 'blocked', 'failed'].includes(job.status))
-    .map(job => ({ id: job.id, label: job.name, state: job.status, roleHint: job.office, missionState: job.status, provider: job.provider, worktree: 'Missão atual' }));
+  const preparing = assignments.filter(job => job.active && !attached.has(job.id) &&
+    (job.needsAnswer || !['done', 'blocked', 'failed'].includes(job.status)))
+    .map(job => ({ id: job.id, label: job.name, state: job.needsAnswer ? 'needs-you' : job.status,
+      roleHint: job.office, provider: job.provider, worktree: 'Missão atual' }));
   const desk = snapshot?.demo ? demoAgents : agents;
   team = makeTeam([...desk, ...preparing], game.staff);
   if (!team.some(agent => agent.id === selectedAgent)) selectedAgent = null;
   office.render(team, selectedAgent);
+  renderOfficeActivity();
   renderRoster();
   if (!$('#office-profile').contains(document.activeElement)) renderAgentProfile();
 }
 
 function personState(agent) {
-  return agent.missionState ? displayMissionState(agent.missionState) : agentState(agent);
+  const activity = officeActivity(agent);
+  if (activity === 'idle' && agent.state === 'done') return 'Ocioso · Concluído';
+  if (activity === 'queued') return displayMissionState(agent.state);
+  return agentState(agent);
+}
+
+function renderOfficeActivity() {
+  const counts = Object.fromEntries(Object.keys(officeActivities).map(key => [key, 0]));
+  for (const agent of team) {
+    const activity = officeActivity(agent);
+    if (activity) counts[activity]++;
+  }
+  $('#office-activity').innerHTML = Object.entries(officeActivities).map(([key, { label }]) =>
+    `<li class="activity-${key}"><strong>${counts[key]}</strong> ${label}</li>`).join('');
+  const agent = team.find(item => item.id === selectedAgent);
+  const status = $('#office-interaction');
+  const text = agent ? agent.name + ' · ' + personState(agent) : '';
+  if (status.textContent !== text) status.textContent = text;
+}
+
+function rosterClass(agent) {
+  const activity = officeActivity(agent);
+  return 'agent-row role-' + agent.role + (activity ? ' activity-' + activity : '') + (agent.id === selectedAgent ? ' active' : '');
 }
 
 function providerName(agent) {
@@ -150,7 +176,7 @@ function renderRoster() {
         const agent = byId.get(button.dataset.agent);
         const active = agent.id === selectedAgent;
         button.setAttribute('aria-pressed', String(active));
-        button.className = 'agent-row role-' + agent.role + (active ? ' active' : '');
+        button.className = rosterClass(agent);
         button.querySelector('strong').textContent = agent.name;
         button.querySelector('small').textContent = personState(agent);
       }
@@ -159,7 +185,7 @@ function renderRoster() {
   }
   list.innerHTML = team.length ?
     `<div class="agent-roster">${team.map(agent =>
-      `<button type="button" class="agent-row role-${agent.role}${agent.id === selectedAgent ? ' active' : ''}" aria-pressed="${agent.id === selectedAgent}" data-agent="${escape(agent.id)}">
+      `<button type="button" class="${rosterClass(agent)}" aria-pressed="${agent.id === selectedAgent}" data-agent="${escape(agent.id)}">
         <i class="agent-icon" aria-hidden="true"></i><span><strong>${escape(agent.name)}</strong>
         <small>${escape(personState(agent))}</small></span>
       </button>`).join('')}</div>` :
@@ -170,7 +196,7 @@ function selectAgent(id) {
   const agent = team.find(item => item.id === id);
   if (!agent) return;
   selectedAgent = id;
-  $('#office-interaction').textContent = agent.name + ' · ' + personState(agent);
+  renderOfficeActivity();
   office.render(team, selectedAgent);
   renderRoster();
   renderAgentProfile();

@@ -8,9 +8,9 @@ Abra `Turno Zero.exe` com um duplo clique. O painel abre no navegador padrão. O
 
 Para começar com dados fictícios, execute `.\Turno Zero.exe` com `--demo` pelo terminal (no PowerShell, `& '.\Turno Zero.exe' --demo`). Caso precise configurar a porta ou os caminhos das ferramentas, salve um arquivo `Turno Zero.env` ao lado do executável usando as mesmas variáveis da seção **Ajustes por máquina**.
 
-## Explorar o escritório
+## Gerenciar o escritório
 
-No cenário, use as setas para andar, Espaço para pular, ↓ para descer de uma plataforma e E para abrir a ficha de um boneco próximo. Os controles na tela também funcionam por toque. Clique em um boneco ou no cartão da equipe para identificá-lo.
+O escritório acompanha a atividade dos agentes. Quem está trabalhando aparece à mesa, com uma tela animada. Agentes ociosos circulam pela sala e fazem pausas. A legenda mostra as contagens de trabalho, ociosidade, fila e atenção. Selecione um agente no cenário ou na lista da equipe para abrir sua ficha.
 
 Execução, Gerência, Marketing, Jurídico e Contabilidade são funções do jogo. Nas missões, os personagens ocupam as salas conforme a tarefa. Salve um nome ou uma função na ficha para personalizar o personagem no seu navegador.
 
@@ -44,9 +44,17 @@ O arquivo `dist/Turno Zero.exe` pode ser colocado na Área de Trabalho ou enviad
 
 Tenha o Orca e a sua CLI instalados e configure ali as sessões do Codex e do Antigravity. Na **Base** ou em **Missões**, descreva o objetivo em um único prompt e clique em **Iniciar missão**. Exemplo: “Monte uma equipe de desenvolvimento, marketing, jurídico e contabilidade para organizar o Real Mercado, com até 120 mil tokens”.
 
-O jogo escolhe os papéis por sinais no texto. Uma tarefa comum usa um agente. Um pedido de equipe ativa as especialidades mencionadas. Ao identificar um repositório Git registrado pelo nome, o jogo cria worktrees separados. Pedidos sem um projeto identificado usam pastas isoladas registradas no Orca. A missão fica na fila se o Orca estiver indisponível. Se o provedor pedir uma confirmação, o painel indica que a sessão aguarda no Orca.
+Com o planejamento habilitado, o gerente escolhe as especialidades e despacha cada etapa quando seu plano é validado. Ao identificar um repositório Git registrado pelo nome, o jogo cria worktrees separados. Pedidos sem um projeto identificado usam pastas isoladas registradas no Orca. A missão fica na fila se o Orca estiver indisponível. Se o provedor pedir uma confirmação, o painel indica que a sessão aguarda no Orca.
 
 O progresso e os resultados aparecem automaticamente. Cada agente produz um pequeno relatório no próprio workspace com o resumo e as verificações ou fontes disponíveis. As entregas concluídas rendem XP. A medalha **Eficiência** usa a medição registrada da missão quando todas as partes foram entregues dentro do orçamento. O jogo sugere um orçamento quando o prompt não menciona um.
+
+Quando um executor encontra um impasse, a gerência tenta ajustar o plano com os resultados já disponíveis. Quando a gerência precisa de uma decisão ou de informações suas, a Base mostra a pergunta e o painel de Missões aceita a resposta para retomar a mesma missão. Se a sessão estiver aguardando no Orca, o aviso identifica o workspace e mostra a última mensagem disponível. Para um bloqueio antigo já encerrado, use o pedido como rascunho para revisá-lo antes de enviar uma nova missão.
+
+### Planejar com um modelo forte e executar com modelos econômicos
+
+Em `.env.local`, escolha o planejador padrão com `TURNO_ZERO_PLANNER_PROVIDER` (`codex` ou `antigravity`) e `TURNO_ZERO_PLANNER_MODEL`. Use `TURNO_ZERO_PLANNER_EFFORT` se o modelo aceitar níveis de raciocínio pelo Orca. Com Codex como padrão, defina `TURNO_ZERO_GEMINI_PLANNER_MODEL` para oferecer também Gemini no campo **Planejador** ao criar uma missão. Defina `TURNO_ZERO_CODEX_MODEL` para Desenvolvimento e Gerência e `TURNO_ZERO_ANTIGRAVITY_MODEL` para Marketing, Jurídico e Contabilidade. Confira os modelos disponíveis na conta de cada provedor.
+
+A etapa de planejamento é ativada ao configurar um modelo de planejamento. O gerente pode despachar prévias, aguardar aprovação e então planejar a execução na mesma missão. Etapas dependentes que já estão autorizadas podem andar automaticamente. Em cada rodada, a meta indicativa do planejamento é de 15% do orçamento da missão, limitada a 12 mil tokens. O jogo soma o consumo de todas as rodadas no orçamento da missão. O cartão de cada etapa mostra o modelo selecionado.
 
 ## Ajustes por máquina
 
@@ -67,7 +75,7 @@ Passe um caminho absoluto em cada variável. Se estiver no WSL ou em outra máqu
 
 - **Orçamento de jogo** = entrada sem cache + saída. **Total processado** = orçamento + leituras de cache. Saída já inclui raciocínio quando o provedor o contabiliza nela. O limite da missão é uma meta, sem bloqueio na conta do provedor.
 - Codex soma diferenças entre contadores cumulativos válidos de arquivos JSONL, separa cache da entrada e ignora repetições do mesmo total. Quando o total reinicia, passa a contar o novo trecho. Arquivos comprimidos e logs sem contadores ficam fora desta versão.
-- Antigravity soma as métricas de cada resposta do modelo. Usa uma variante do transcript por conversa. O histórico do CLI ou o pai conhecido fornece o caminho quando disponível. A atribuição automática usa os workspaces dedicados. Sessões sem caminho conhecido podem ficar fora da contagem da missão.
+- Antigravity soma as métricas de cada resposta do modelo. Usa uma variante do transcript por conversa e identifica o workspace pelo histórico JSONL, pelo índice SQLite do CLI nas versões do Node com `node:sqlite` ou pela sessão-pai. Sessões sem caminho conhecido podem ficar fora da contagem da missão.
 - A Central tem recortes de hoje, 7 ou 30 dias. Contadores podem aparecer com atraso após a gravação local do agente. A janela usa o fuso do servidor para separar dias.
 - Os valores representam os contadores registrados pelas sessões. O jogo usa a medida de entrada sem cache e saída para avaliar o orçamento.
 - As missões ficam no diretório local de dados e retomam após reabrir o jogo. O servidor atende em `127.0.0.1`. As sessões do Orca processam o pedido com o provedor configurado na máquina.

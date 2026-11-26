@@ -34,27 +34,19 @@
           <div>
             <p class="eyebrow">Turno Zero</p>
             <h1 id="base-title">Base de operações</h1>
-            <p class="subtitle">Explore o escritório e acompanhe os agentes que estão no Orca.</p>
+            <p class="subtitle">Gerencie a equipe e acompanhe a atividade dos agentes no Orca.</p>
           </div>
           <button type="button" class="button" data-refresh>Atualizar</button>
         </header>
         <div class="base-layout">
           <div class="office-stage">
-            <div class="office" id="office-screen" role="region" aria-label="Escritório de dois andares" aria-describedby="office-controls-help" tabindex="0">
+            <div class="office" role="region" aria-label="Escritório de dois andares" aria-describedby="office-help">
               <canvas id="office-art" width="488" height="300" aria-hidden="true"></canvas>
               <div class="office-signs" aria-hidden="true"><span>Gerência</span><span>Execução</span><span>Marketing</span><span>Jurídico e Contábil</span></div>
             </div>
-            <div class="office-controls" id="office-controls" aria-label="Controles do jogo">
-              <div class="actions">
-                <button type="button" class="button" data-office-control="left" aria-label="Esquerda">←</button>
-                <button type="button" class="button" data-office-control="right" aria-label="Direita">→</button>
-                <button type="button" class="button" data-office-control="up">Pular</button>
-                <button type="button" class="button" data-office-control="down">Descer</button>
-                <button type="button" class="button" data-office-control="use">Interagir</button>
-              </div>
-              <p class="small muted" id="office-controls-help">Clique no cenário para usar as setas. Espaço pula, ↓ desce e E seleciona um agente próximo. Você também pode clicar nos bonecos.</p>
-              <p class="small muted" id="office-interaction" role="status"></p>
-            </div>
+            <ul id="office-activity" class="office-activity" aria-label="Atividade no escritório"></ul>
+            <p class="small muted" id="office-help">Selecione um agente no cenário ou na lista da equipe para abrir sua ficha.</p>
+            <p class="small muted" id="office-interaction" role="status"></p>
           </div>
           <div class="stack" id="base-status">
             <div id="office-mission"></div>

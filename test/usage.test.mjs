@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCodex, parseAntigravity, summarize, workspaceKey } from '../lib/usage.mjs';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { collectUsage, parseCodex, parseAntigravity, summarize, workspaceKey } from '../lib/usage.mjs';
 
 const at = '2026-11-25T12:00:00.000Z';
 const start = Date.parse(at);
@@ -41,6 +45,37 @@ test('Antigravity counts uncached input as recorded and deduplicates steps', asy
   const first = { type: 'PLANNER_RESPONSE', step_index: 1, created_at: at, input_tokens: 10, cache_read_tokens: 90, output_tokens: 6 };
   const events = await parseAntigravity([first, first, { ...first, type: 'SYSTEM_MESSAGE', step_index: 2 }]);
   assert.deepEqual(events, [{ at: start, input: 10, cache: 90, output: 6, events: 1 }]);
+});
+
+test('Antigravity usage is assigned to its workspace when the CLI stores it in SQLite', async t => {
+  const sqlite = await import('node:sqlite').catch(() => null);
+  if (!sqlite) return t.skip('node:sqlite is unavailable');
+  const home = await mkdtemp(path.join(tmpdir(), 'turno-zero-usage-'));
+  const workspace = path.join(home, 'marketing work');
+  const logs = path.join(home, 'brain', 'test-chat', '.system_generated', 'logs');
+  await mkdir(logs, { recursive: true });
+  await writeFile(path.join(logs, 'transcript.jsonl'), JSON.stringify({
+    type: 'PLANNER_RESPONSE', step_index: 1, created_at: at, input_tokens: 10, output_tokens: 6
+  }));
+  const db = new sqlite.DatabaseSync(path.join(home, 'conversation_summaries.db'));
+  try {
+    db.exec('CREATE TABLE conversation_summaries (conversation_id TEXT, workspace_uris TEXT)');
+    db.prepare('INSERT INTO conversation_summaries VALUES (?, ?)').run('test-chat', JSON.stringify([pathToFileURL(workspace).href]));
+  } finally { db.close(); }
+
+  const env = { ANTIGRAVITY_DIR: home, ANTIGRAVITY_APP_DIR: home, CODEX_HOME: path.join(home, 'codex') };
+  const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  Object.assign(process.env, env);
+  const { sessions } = await collectUsage(0);
+  assert.equal(sessions.length, 1);
+  assert.equal(sessions[0].workspace, workspaceKey(workspace));
+  assert.deepEqual(sessions[0].events, [{ at: start, input: 10, cache: 0, output: 6, events: 1 }]);
 });
 
 test('mission time and sessions scopes include selected descendants exactly once', () => {
