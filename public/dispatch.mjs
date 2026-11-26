@@ -292,12 +292,12 @@ export function createDispatch({
       getPlanners(), selectedProjectId, draftAttachments.length, answerAttachments.length
     ]);
     const editing = area => area?.contains(document.activeElement) &&
-      ['prompt', 'planner', 'answer', 'projectId'].includes(document.activeElement.name);
+      ['prompt', 'planner', 'context', 'answer', 'projectId'].includes(document.activeElement.name);
     if (!force && (next === signature || editing(board) || editing(base))) return;
     signature = next;
     const open = [...board.querySelectorAll('details')].map(element => element.open);
-    const banner = mission?.demo ? 'Simulação' : mission?.canceled ? 'Demanda encerrada' : mission?.question ? 'Aguardando sua definição' : mission?.active ? 'Equipe em operação' :
-      mission && mission.completed === total ? 'Entrega documentada' : notices.length ? 'Demanda aguardando revisão' : 'Operação concluída';
+    const banner = mission?.stopReason || (mission?.demo ? 'Simulação' : mission?.canceled ? 'Demanda encerrada' : mission?.question ? 'Aguardando sua definição' : mission?.active ? 'Equipe em operação' :
+      mission && mission.completed === total ? 'Entrega documentada' : notices.length ? 'Demanda aguardando revisão' : 'Operação concluída');
     const nextMission = mission?.active ? '' : composer(mission ? 'Nova demanda para a equipe' : 'Iniciar novo plano na ValeMind');
     const basePanel = mission?.active
       ? `<section class="panel command-card">
@@ -312,7 +312,7 @@ export function createDispatch({
     board.innerHTML = `
       ${connectionError ? `<p class="empty error">${escape(connectionError)}</p>` : ''}
       ${notices.length ? '' : nextMission}
-      ${mission ? `<div class="two-col">
+      ${mission ? `<div class="operation-layout">
         <section class="panel mission-board">
           <header class="panel-header">
             <div>
@@ -321,6 +321,12 @@ export function createDispatch({
             </div>
             ${mission.xp ? `<span class="pill good">+${mission.xp} XP${mission.medal ? ' · ' + mission.medal : ''}</span>` : ''}
           </header>
+          <div class="operation-controls">
+            <div class="operation-meter"><strong>Tokens da operação</strong><span>${escape(budgetSpent(mission.usage).toLocaleString('pt-BR'))} / ${mission.budget.toLocaleString('pt-BR')}</span><progress max="${mission.budget}" value="${budgetSpent(mission.usage)}"></progress></div>
+            ${mission.active ? `<button type="button" class="button stop-operation" data-withdraw>${mission.stopRequested ? 'Confirmar parada no Orca' : 'Parar operação'}</button>
+            <form data-context class="context-entry"><label for="operation-context">Adicionar contexto</label><textarea id="operation-context" name="context" required maxlength="2000" rows="2" placeholder="Oriente a equipe durante a execução"></textarea><button class="button primary">Enviar contexto</button></form>` : ''}
+            ${mission.contextNotes?.length ? `<details><summary>Contexto enviado (${mission.contextNotes.length})</summary>${mission.contextNotes.map(note => '<p>' + escape(note) + '</p>').join('')}</details>` : ''}
+          </div>
           ${mission.connection ? `<p class="feedback" role="status">${escape(mission.connection)}</p>` : ''}
           ${notices.length ? `<div class="attention-list">${notices.map(notice => noticeCard(notice)).join('')}
             ${!mission.active ? '<button type="button" class="button" data-revise-mission>Reaproveitar briefing como rascunho</button>' : ''}</div>` : ''}
@@ -343,10 +349,10 @@ export function createDispatch({
           <details class="mission-prompt"><summary>Ver briefing original</summary><p>${escape(mission.prompt)}</p></details>
         </section>
         <div class="stack">
-          ${budgetPanel(mission.budget, mission.usage.events ? budgetSpent(mission.usage) : null, null, mission.usage)}
+
           <a class="button" href="#base">Ver escritório ValeMind</a>
           ${mission.projectId ? `<a class="button quiet" href="#projetos">Ver pasta do projeto</a>` : ''}
-          ${mission.active && mission.jobs.every(job => job.status === 'queued') ? `<button type="button" class="button quiet" data-withdraw>Retirar da fila</button>` : ''}
+
           ${mission.active && submitError ? `<p class="small error" role="alert">${escape(submitError)}</p>` : ''}
         </div>
       </div>` : ''}
@@ -551,7 +557,23 @@ export function createDispatch({
     }
   });
 
-  document.addEventListener('submit', event => {
+  document.addEventListener('submit', async event => {
+    if (event.target.matches('[data-context]')) {
+      event.preventDefault();
+      const form = event.target;
+      const button = form.querySelector('button');
+      button.disabled = true;
+      try {
+        const response = await fetch('/api/missions/' + operations[0].id + '/context', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:form.elements.context.value})});
+        if (!response.ok) throw new Error((await response.json()).message);
+        form.reset();
+        await refresh();
+        render(true);
+      } catch (error) {
+        button.textContent = error.message;
+      } finally { button.disabled = false; }
+      return;
+    }
     if (event.target.matches('[data-answer-mission]')) {
       event.preventDefault();
       void answerManager(event.target);
