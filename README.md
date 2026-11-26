@@ -1011,3 +1011,11 @@ esquecidos três dias depois de o agente sair.
 <p align="center">
   Feito com ☕ e muitos agentes do <a href="https://code.claude.com">Claude Code</a>.
 </p>
+# ValeMind no Windows
+
+Baixe o ZIP deste repositório, extraia, instale Node.js 22.12 ou superior e abra `Abrir-ValeMind.cmd`.
+A primeira execução instala as dependências. Com a janela aberta, acesse `http://127.0.0.1:4747/`.
+
+O escritório abre com salas para ERP Kellynha, Real Mercado e Vale Mind. Sessões locais detectadas pelo
+Habblaud aparecem quando a pasta da sessão corresponde ao nome de uma dessas salas. Em **Projetos**,
+o cadastro e as categorias Ativos/Laboratório ficam no navegador de cada pessoa.

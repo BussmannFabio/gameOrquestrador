@@ -1,10 +1,20 @@
 import './valemind.css';
+import { initialProjects } from '../../shared/valemind-projects';
 
 type Category = 'active' | 'lab';
 type Project = { id: string; name: string; category: Category };
 const storageKey = 'valemind.projects.v1';
 const names = { active: 'Ativos', lab: 'Laboratório' };
-let projects: Project[] = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+const firstProjects: Project[] = initialProjects.map(project => ({ ...project }));
+let projects: Project[] = firstProjects;
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+  if (Array.isArray(saved)) {
+    projects = [...saved, ...firstProjects.filter(project => !saved.some(item => item?.id === project.id))];
+  }
+} catch {
+  // The starter list is also usable with a fresh browser profile.
+}
 
 const bar = document.createElement('div');
 bar.className = 'vm-bar';

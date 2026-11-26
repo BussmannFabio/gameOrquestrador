@@ -1,6 +1,7 @@
 // Modelo do escritório: agentes (reais e de demonstração), salas, feed e avisos.
 // Os observadores de fontes (sources/watcher.ts) chamam os métodos de mutação; o hub SSE
 // chama commit() (com throttle) para obter o snapshot novo, o feed e os avisos pendentes.
+import { initialProjects, projectForPath } from '../../shared/valemind-projects';
 import type {
   AccountInfo,
   Activity,
@@ -834,11 +835,27 @@ export class Office {
     const trim = (a: AgentInfo): AgentInfo => (a.recent.length > SNAPSHOT_RECENT ? { ...a, recent: a.recent.slice(-SNAPSHOT_RECENT) } : a);
     const sessions = new Map<string, number>();
     for (const a of real) if (a.kind === 'main' && a.status !== 'offline') sessions.set(a.account, (sessions.get(a.account) ?? 0) + 1);
+    const agents = [...real, ...demoAgents].map(trim);
+    if (process.env.VALEMIND_OFFICE === '1') {
+      const mapped = agents.flatMap(agent => {
+        const room = rooms.find(item => item.id === agent.roomId);
+        const project = room && projectForPath(room.path);
+        return project ? [{ ...agent, roomId: project.id }] : [];
+      });
+      return this.officeSnapshot(now, initialProjects.map((project, slot) => ({
+        id: project.id, name: project.name, path: project.id, slot,
+        seed: hash32(project.id), createdAt: this.deps.startedAt,
+      })), mapped, sessions);
+    }
+    return this.officeSnapshot(now, rooms, agents, sessions);
+  }
+
+  private officeSnapshot(now: number, rooms: RoomInfo[], agents: AgentInfo[], sessions: Map<string, number>): OfficeSnapshot {
     return {
       rev: this.rev,
       serverTime: now,
       rooms,
-      agents: [...real, ...demoAgents].map(trim),
+      agents,
       accounts: [...this.deps.accounts(sessions), ...(this.demoSnap?.accounts ?? [])],
       meta: {
         demo: this.isDemo(),
