@@ -39,12 +39,15 @@ try {
   const html = await home.text();
   assert.match(html, /Base de operações/);
   assert.match(html, /Vale<span class="brand-mind">Mind<\/span>/);
-  for (const route of ['/app.mjs', '/dispatch.mjs', '/office.mjs', '/game.mjs', '/styles.css', '/logo.png', '/favicon.ico']) {
+  for (const route of ['/app.mjs', '/dispatch.mjs', '/activity.mjs', '/tasks.mjs', '/office.mjs', '/game.mjs', '/styles.css', '/logo.png', '/favicon.ico']) {
     assert.equal((await fetch(address + route)).status, 200);
   }
   const health = await (await fetch(address + '/api/health')).json();
   assert.equal(health.brand, 'valemind');
   assert.equal(health.demo, true);
+  assert.equal(health.protocol, 3);
+  assert.deepEqual(await (await fetch(address + '/api/valemind-os/session')).json(), { connected: false });
+  assert.equal((await fetch(address + '/api/valemind-os/tasks')).status, 401);
   const state = await (await fetch(address + '/api/state')).json();
   assert.equal(state.demo, true);
   assert.equal(state.overview.totals.events, 0);

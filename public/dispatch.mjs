@@ -85,7 +85,7 @@ function readFileAsAttachment(file) {
 }
 
 export function createDispatch({
-  game, escape, labels, budgetPanel, budgetSpent, save, renderOffice, getPlanners, getProjects, onOpenDoc
+  game, escape, labels, budgetPanel, budgetSpent, save, renderOffice, getPlanners, getProjects, onOpenDoc, onActivity = () => {}
 }) {
   const board = document.querySelector('#mission-content');
   const base = document.querySelector('#office-mission');
@@ -308,7 +308,7 @@ export function createDispatch({
           <a class="button primary" href="#missoes">Acompanhar operação</a>
         </section>`
       : composer('Despachar demanda', true);
-    base.innerHTML = (notices.length ? noticeCard(notices[0], true) : '') + basePanel;
+    base.innerHTML = basePanel;
     board.innerHTML = `
       ${connectionError ? `<p class="empty error">${escape(connectionError)}</p>` : ''}
       ${notices.length ? '' : nextMission}
@@ -381,6 +381,7 @@ export function createDispatch({
         if (!response.ok) throw new Error();
         operations = await response.json();
         connectionError = '';
+        onActivity(operations);
       } catch {
         connectionError = 'O painel perdeu a conexão com o servidor local da ValeMind.';
       } finally {
@@ -594,9 +595,9 @@ export function createDispatch({
     }
   });
 
-  function prefillForProject(projectId, starterPrompt = '') {
+  function prefillForProject(projectId, starterPrompt = '', append = false) {
     selectedProjectId = projectId || '';
-    if (starterPrompt && !draft) draft = starterPrompt;
+    if (starterPrompt && (!draft || append)) draft = [draft, starterPrompt].filter(Boolean).join('\n\n').slice(0, 4000);
     requestId = null;
     location.hash = 'missoes';
     render(true);

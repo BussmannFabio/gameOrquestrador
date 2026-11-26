@@ -3,6 +3,8 @@ import {
 } from './game.mjs';
 import { agentState, buildFixedTeam, mountOffice, officeActivities, officeActivity, roles } from './office.mjs';
 import { createDispatch, displayMissionState } from './dispatch.mjs';
+import { createActivity } from './activity.mjs';
+import { createTasks } from './tasks.mjs';
 
 const $ = selector => document.querySelector(selector);
 const format = new Intl.NumberFormat('pt-BR');
@@ -11,7 +13,7 @@ const dateTime = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyl
 const labels = { codex: 'Codex · Sol', antigravity: 'Gemini · Carbon', local: 'Terminal local' };
 const parts = [['input', 'Entrada sem cache'], ['cache', 'Cache lido'], ['output', 'Saída']];
 const stateKey = 'valemind-office:1';
-const views = ['base', 'projetos', 'acervo', 'missoes', 'central', 'treino'];
+const views = ['base', 'projetos', 'acervo', 'missoes', 'tarefas', 'central', 'treino'];
 
 const demoAgents = [
   { id: 'demo-plan', role: 'planning', roleHint: 'manager', label: 'Orquestrando escopo', provider: 'antigravity', state: 'idle' },
@@ -54,8 +56,11 @@ let selectedAgent = 'staff:manager';
 let team = [];
 
 // Projects & Vault UI filter states
-let projectFilter = 'all';
+let projectSearch = '';
+let draggedProject = null;
+const projectMoves = new Set();
 let editingProject = null;
+let projectEditorTrigger;
 let vaultFilter = 'design_marketing';
 let vaultProjectFilter = '';
 let activeModalDoc = null;
@@ -71,6 +76,17 @@ function applyTheme(theme) {
 applyTheme(game.theme);
 
 const office = mountOffice({ canvas: $('#office-art'), onSelect: selectAgent });
+const activity = createActivity({
+  escape, openDoc: openDocModal,
+  async reply({ missionId, questionId }, answer) {
+    const response = await fetch('/api/missions/' + encodeURIComponent(missionId) + '/answer', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ questionId, answer }), signal: AbortSignal.timeout(25_000)
+    });
+    if (!response.ok) throw new Error((await response.json()).message);
+    await dispatch.refresh();
+  }
+});
 const dispatch = createDispatch({
   game,
   escape,
@@ -81,7 +97,22 @@ const dispatch = createDispatch({
   renderOffice: renderBase,
   getPlanners: () => snapshot?.planners ?? [],
   getProjects: () => snapshot?.projects ?? [],
-  onOpenDoc: openDocModal
+  onOpenDoc: openDocModal,
+  onActivity: activity.update
+});
+const tasks = createTasks({
+  escape, announce: notice,
+  onImport(task) {
+    const brief = [
+      'Tarefa do ValeMind OS: ' + task.title,
+      task.projectName && 'Projeto no ValeMind OS: ' + task.projectName,
+      task.dueDate && 'Prazo: ' + task.dueDate.slice(0, 10),
+      task.description,
+      'Origem: ' + task.url
+    ].filter(Boolean).join('\n');
+    dispatch.prefillForProject('', brief, true);
+    notice('Tarefa copiada para o briefing. Confira o texto antes de despachar.');
+  }
 });
 
 function save() {
@@ -93,6 +124,7 @@ function save() {
 }
 
 function notice(message) {
+  activity.note(message);
   $('#notice').textContent = message;
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => { $('#notice').textContent = ''; }, 4200);
@@ -384,7 +416,7 @@ function renderProjectEditor() {
       </div>
       <button type="button" class="button quiet" id="cancel-project-edit">Fechar</button>
     </header>
-    <form class="form" id="project-form">
+    <form class="form" id="project-form" method="post">
       <input type="hidden" name="id" value="${escape(p.id || '')}">
       <div class="fields">
         <label>Nome do Projeto
@@ -392,8 +424,8 @@ function renderProjectEditor() {
         </label>
         <label>Classificação na ValeMind
           <select name="category">
-            <option value="active"${p.category === 'active' ? ' selected' : ''}>Portfólio Ativo (Em Operação)</option>
-            <option value="lab"${p.category !== 'active' ? ' selected' : ''}>Laboratório (Descoberta, Prévias &amp; P&amp;D)</option>
+            <option value="active"${p.category === 'active' ? ' selected' : ''}>Em andamento</option>
+            <option value="lab"${p.category !== 'active' ? ' selected' : ''}>Laboratório</option>
           </select>
         </label>
       </div>
@@ -402,10 +434,10 @@ function renderProjectEditor() {
       </label>
       <div class="fields">
         <label>Caminho local do repositório (opcional)
-          <input name="repoPath" maxlength="500" value="${escape(p.repoPath || '')}" placeholder="Ex.: C:\\Users\\Pichau\\Desktop\\meuProjeto">
+          <input name="repoPath" maxlength="500" value="${escape(p.repoPath || '')}" placeholder="Caminho absoluto da pasta">
         </label>
         <label>URL externa / Site / Instagram (opcional)
-          <input name="externalUrl" maxlength="500" value="${escape(p.externalUrl || '')}" placeholder="https://...">
+          <input name="externalUrl" type="url" maxlength="500" value="${escape(p.externalUrl || '')}" placeholder="https://...">
         </label>
       </div>
       <label>Tecnologias / Tags (separadas por vírgula)
@@ -421,9 +453,10 @@ function renderProjectEditor() {
 
 function renderProjectCard(project) {
   const isAct = project.category === 'active';
-  return `<article class="panel project-card ${isAct ? 'cat-active' : 'cat-lab'}">
+  const externalUrl = /^https?:\/\//i.test(project.externalUrl || '') ? project.externalUrl : '';
+  return `<article class="panel project-card ${isAct ? 'cat-active' : 'cat-lab'}" data-project-card="${escape(project.id)}" draggable="true">
     <div class="project-card-top">
-      <span class="pill ${isAct ? 'good' : 'warn'}">${isAct ? 'Portfólio Ativo' : 'Laboratório'}</span>
+      <button type="button" class="button quiet btn-sm" data-edit-project="${escape(project.id)}">Editar</button>
       <div class="project-counters">
         ${project.designCount ? `<span class="small muted" title="Prévias de Design e Marketing">🎨 ${project.designCount}</span>` : ''}
         ${project.legalCount ? `<span class="small muted" title="Contratos e Jurídico">⚖️ ${project.legalCount}</span>` : ''}
@@ -434,53 +467,87 @@ function renderProjectCard(project) {
     <p class="muted project-desc">${escape(project.summary || 'Sem descrição cadastrada.')}</p>
     ${project.tags?.length ? `<div class="tag-row">${project.tags.map(t => `<span class="tag">${escape(t)}</span>`).join('')}</div>` : ''}
     ${project.repoPath ? `<p class="small muted wrap repo-path">📁 ${escape(project.repoPath)}</p>` : ''}
-    ${project.externalUrl ? `<p class="small"><a class="text-link-inline" href="${escape(project.externalUrl)}" target="_blank" rel="noopener">${escape(project.externalUrl)} ↗</a></p>` : ''}
+    ${externalUrl ? `<p class="small wrap"><a class="text-link-inline" href="${escape(externalUrl)}" target="_blank" rel="noopener">Abrir site do projeto</a></p>` : ''}
     <div class="actions project-actions">
       <button type="button" class="button primary btn-sm" data-dispatch-project="${escape(project.id)}">Nova Demanda</button>
       <button type="button" class="button quiet btn-sm" data-project-docs="${escape(project.id)}">Prévias &amp; Docs (${project.docCount || 0})</button>
       <button type="button" class="button quiet btn-sm" data-toggle-category="${escape(project.id)}" data-next-cat="${isAct ? 'lab' : 'active'}">
-        ${isAct ? 'Mover p/ Laboratório' : 'Promover ao Portfólio Ativo'}
+        ${isAct ? 'Mover para Laboratório' : 'Mover para Em andamento'}
       </button>
-      <button type="button" class="button quiet btn-sm" data-edit-project="${escape(project.id)}">Editar</button>
     </div>
   </article>`;
 }
 
 function renderProjects() {
   const container = $('#projects-content');
-  if (!container) return;
-  renderProjectEditor();
+  if (draggedProject) return;
   const projects = snapshot?.projects ?? [];
-  const activeProjects = projects.filter(p => p.category === 'active');
-  const labProjects = projects.filter(p => p.category !== 'active');
+  const needle = projectSearch.trim().toLocaleLowerCase('pt-BR');
+  const matching = projects.filter(project =>
+    [project.name, project.summary, ...(project.tags ?? [])].join(' ').toLocaleLowerCase('pt-BR').includes(needle));
 
-  const filterBar = `<div class="filter-bar">
-    <button type="button" class="filter-pill ${projectFilter === 'all' ? 'active' : ''}" data-proj-filter="all">Todos (${projects.length})</button>
-    <button type="button" class="filter-pill ${projectFilter === 'active' ? 'active' : ''}" data-proj-filter="active">Portfólio Ativo (${activeProjects.length})</button>
-    <button type="button" class="filter-pill ${projectFilter === 'lab' ? 'active' : ''}" data-proj-filter="lab">Laboratório (${labProjects.length})</button>
-  </div>`;
+  const column = (category, title, empty) => {
+    const all = projects.filter(project => project.category === category);
+    const cards = matching.filter(project => project.category === category);
+    return `<section class="project-lane" data-project-lane="${category}">
+      <header><h2>${title}</h2><span class="pill" aria-label="${all.length} projetos">${all.length}</span>
+        <button type="button" class="button quiet btn-sm" data-new-category="${category}">Novo projeto</button></header>
+      <div class="project-lane-cards">${cards.length ? cards.map(renderProjectCard).join('') :
+      `<p class="empty">${needle ? 'Nenhum resultado nesta coluna.' : empty}</p>`}</div>
+    </section>`;
+  };
 
-  const sections = [];
-  if (projectFilter === 'all' || projectFilter === 'active') {
-    sections.push(`<section class="stack">
-      <div class="section-subhead">
-        <h2>Portfólio Ativo</h2>
-        <p class="small muted">Sistemas em operação, produtos principais e contratos ativos da ValeMind.</p>
-      </div>
-      ${activeProjects.length ? `<div class="project-grid">${activeProjects.map(renderProjectCard).join('')}</div>` : '<p class="empty">Nenhum projeto no Portfólio Ativo.</p>'}
-    </section>`);
+  const columns = column('active', 'Em andamento', 'Nenhum projeto em andamento.') +
+    column('lab', 'Laboratório', 'Nenhum projeto no Laboratório.');
+  if (container.contains(document.activeElement) && document.activeElement.name === 'projectSearch') {
+    container.querySelector('.portfolio-board').innerHTML = columns;
+    return;
   }
-  if (projectFilter === 'all' || projectFilter === 'lab') {
-    sections.push(`<section class="stack">
-      <div class="section-subhead">
-        <h2>Laboratório</h2>
-        <p class="small muted">Oportunidades comerciais, prévias visuais em aprovação, protótipos e P&amp;D.</p>
-      </div>
-      ${labProjects.length ? `<div class="project-grid">${labProjects.map(renderProjectCard).join('')}</div>` : '<p class="empty">Nenhum projeto no Laboratório.</p>'}
-    </section>`);
-  }
+  container.innerHTML = `<div class="portfolio-toolbar"><label>Buscar projetos
+    <input type="search" name="projectSearch" value="${escape(projectSearch)}" placeholder="Nome, descrição ou tag"></label>
+    <p class="small muted">Arraste um projeto ou use o botão do cartão para mudar de coluna.</p></div>
+    <div class="portfolio-board">${columns}</div>`;
+}
 
-  container.innerHTML = filterBar + sections.join('');
+function showProjectEditor(project, trigger) {
+  editingProject = project;
+  projectEditorTrigger = trigger;
+  renderProjectEditor();
+  $('#project-editor-wrap').scrollIntoView({ block: 'nearest' });
+  $('#project-form input[name="name"]')?.focus({ preventScroll: true });
+}
+
+function closeProjectEditor() {
+  editingProject = null;
+  renderProjectEditor();
+  if (projectEditorTrigger?.isConnected) projectEditorTrigger.focus();
+  else $('#btn-new-project').focus();
+}
+
+async function moveProject(id, category) {
+  const project = snapshot?.projects.find(item => item.id === id);
+  if (!project || project.category === category || projectMoves.has(id)) return;
+  projectMoves.add(id);
+  try {
+    const res = await fetch('/api/projects/' + encodeURIComponent(id) + '/category', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category })
+    });
+    const updated = await res.json();
+    if (!res.ok) throw new Error(updated.message);
+    Object.assign(project, updated);
+    if (editingProject?.id === id) {
+      editingProject.category = category;
+      const select = $('#project-form select[name="category"]');
+      if (select) select.value = category;
+    }
+    renderProjects();
+    notice(project.name + ' movido para ' + (category === 'active' ? 'Em andamento' : 'Laboratório') + '.');
+    void refresh();
+  } catch (error) {
+    notice(error.message || 'Não foi possível mover o projeto.');
+  } finally {
+    projectMoves.delete(id);
+  }
 }
 
 /* ==========================================================================
@@ -633,7 +700,7 @@ function renderModalContents() {
           <button type="button" class="filter-pill ${previewViewport === 'mobile' ? 'active' : ''}" data-viewport="mobile">Mobile (375px)</button>
         </div>
         <div class="iframe-shell vp-${previewViewport}">
-          <iframe src="${escape(htmlFile.url)}" title="Prévia visual de design" sandbox="allow-scripts allow-same-origin"></iframe>
+          <iframe src="${escape(htmlFile.url)}" title="Prévia visual de design" sandbox="allow-scripts"></iframe>
         </div>
       </div>`;
   } else if (activeModalTab === 'images' && imgFiles.length) {
@@ -823,9 +890,10 @@ function route() {
   }
   const titles = {
     base: 'Escritório Virtual',
-    projetos: 'Portfólio Ativo & Laboratório',
+    projetos: 'Projetos e Laboratório',
     acervo: 'Prévias de Design & Contratos',
     missoes: 'Operações',
+    tarefas: 'Tarefas da empresa',
     central: 'Telemetria & Quotas',
     treino: 'Simulador'
   };
@@ -834,12 +902,24 @@ function route() {
   if (view === 'base') renderBase();
   if (view === 'projetos') renderProjects();
   if (view === 'acervo') renderVault();
+  if (view === 'tarefas') void tasks.refresh();
   if (view === 'base' || view === 'missoes') dispatch.render(true);
 }
 
 /* ==========================================================================
    EVENT LISTENERS
    ========================================================================== */
+
+const navDrawer = $('#navigation-drawer');
+const navToggle = $('#menu-toggle');
+navToggle.addEventListener('click', () => {
+  navDrawer.showModal();
+  navToggle.setAttribute('aria-expanded', 'true');
+});
+navDrawer.addEventListener('close', () => navToggle.setAttribute('aria-expanded', 'false'));
+navDrawer.addEventListener('click', event => {
+  if (event.target === navDrawer || event.target.closest('a, #menu-close')) navDrawer.close();
+});
 
 $('#theme-toggle').addEventListener('click', () => {
   applyTheme(game.theme === 'dark' ? 'light' : 'dark');
@@ -860,7 +940,7 @@ document.addEventListener('submit', async event => {
     return;
   }
 
-  if (form.id === 'project-form') {
+  if (form.matches('#project-form')) {
     event.preventDefault();
     const fd = new FormData(form);
     const payload = {
@@ -880,7 +960,13 @@ document.addEventListener('submit', async event => {
       });
       const out = await res.json();
       if (!res.ok) throw new Error(out.message);
-      editingProject = null;
+      closeProjectEditor();
+      if (snapshot) {
+        const saved = snapshot.projects.find(item => item.id === out.id);
+        if (saved) Object.assign(saved, out);
+        else snapshot.projects.unshift(out);
+        renderProjects();
+      }
       notice('Projeto salvo na ValeMind.');
       await refresh();
     } catch (error) {
@@ -964,28 +1050,17 @@ document.addEventListener('click', async event => {
     dispatch.prefillForProject(vaultProjectFilter || '', prompt);
     return;
   }
-  if (button.id === 'btn-new-project') {
-    editingProject = { category: projectFilter === 'active' ? 'active' : 'lab', tags: [] };
-    renderProjectEditor();
+  if (button.id === 'btn-new-project' || button.dataset.newCategory) {
+    showProjectEditor({ category: button.dataset.newCategory || 'lab', tags: [] }, button);
     return;
   }
   if (button.id === 'cancel-project-edit') {
-    editingProject = null;
-    renderProjectEditor();
-    return;
-  }
-  if (button.dataset.projFilter) {
-    projectFilter = button.dataset.projFilter;
-    renderProjects();
+    closeProjectEditor();
     return;
   }
   if (button.dataset.editProject) {
     const found = (snapshot?.projects ?? []).find(p => p.id === button.dataset.editProject);
-    if (found) {
-      editingProject = { ...found };
-      renderProjectEditor();
-      $('#project-editor-wrap').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
+    if (found) showProjectEditor({ ...found }, button);
     return;
   }
   if (button.dataset.dispatchProject) {
@@ -1001,25 +1076,14 @@ document.addEventListener('click', async event => {
     return;
   }
   if (button.dataset.toggleCategory) {
-    try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(button.dataset.toggleCategory)}/category`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category: button.dataset.nextCat })
-      });
-      if (!res.ok) throw new Error((await res.json()).message);
-      notice(button.dataset.nextCat === 'active' ? 'Projeto promovido ao Portfólio Ativo!' : 'Projeto movido para o Laboratório.');
-      await refresh();
-    } catch (error) {
-      notice(error.message || 'Erro ao mover projeto.');
-    }
+    await moveProject(button.dataset.toggleCategory, button.dataset.nextCat);
     return;
   }
   if (button.dataset.deleteProject) {
     try {
       const res = await fetch(`/api/projects/${encodeURIComponent(button.dataset.deleteProject)}`, { method: 'DELETE' });
       if (!res.ok) throw new Error((await res.json()).message);
-      editingProject = null;
+      closeProjectEditor();
       notice('Projeto removido.');
       await refresh();
     } catch (error) {
@@ -1047,6 +1111,40 @@ document.addEventListener('keydown', event => {
 });
 
 $('#period').addEventListener('change', refresh);
+const portfolio = $('#projects-content');
+portfolio.addEventListener('input', event => {
+  if (event.target.name !== 'projectSearch') return;
+  projectSearch = event.target.value;
+  renderProjects();
+});
+portfolio.addEventListener('dragstart', event => {
+  const card = event.target.closest('[data-project-card]');
+  if (!card || event.target !== card) return;
+  draggedProject = card.dataset.projectCard;
+  event.dataTransfer.setData('text/plain', draggedProject);
+  event.dataTransfer.effectAllowed = 'move';
+  card.classList.add('dragging');
+});
+function clearDrag() {
+  draggedProject = null;
+  for (const node of portfolio.querySelectorAll('.drop-ready, .dragging')) node.classList.remove('drop-ready', 'dragging');
+}
+portfolio.addEventListener('dragend', clearDrag);
+portfolio.addEventListener('dragover', event => {
+  const lane = event.target.closest('[data-project-lane]');
+  if (!draggedProject || !lane) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+  for (const column of portfolio.querySelectorAll('[data-project-lane]')) column.classList.toggle('drop-ready', column === lane);
+});
+portfolio.addEventListener('drop', event => {
+  const lane = event.target.closest('[data-project-lane]');
+  if (!draggedProject || !lane) return;
+  event.preventDefault();
+  const projectId = draggedProject;
+  clearDrag();
+  void moveProject(projectId, lane.dataset.projectLane);
+});
 window.addEventListener('hashchange', route);
 renderTraining();
 route();

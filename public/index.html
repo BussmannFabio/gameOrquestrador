@@ -16,30 +16,44 @@
 
   <header class="site-header">
     <div class="header-container">
+      <div class="site-identity">
+      <button type="button" class="button quiet menu-trigger" id="menu-toggle" aria-controls="navigation-drawer" aria-expanded="false">
+        <span class="menu-lines" aria-hidden="true"></span><span>Menu</span>
+      </button>
       <a class="brand" href="#base" aria-label="ValeMind — Escritório Virtual">
         <img src="/logo.png" width="44" height="31" alt="Logo ValeMind">
         <span>Vale<span class="brand-mind">Mind</span><span class="brand-dot">.</span></span>
       </a>
-
-      <nav class="main-nav" aria-label="Navegação principal">
-        <a href="#base" data-view="base">Escritório</a>
-        <a href="#projetos" data-view="projetos">Projetos</a>
-        <a href="#acervo" data-view="acervo">Prévias &amp; Contratos</a>
-        <a href="#missoes" data-view="missoes">Operações</a>
-        <a href="#central" data-view="central">Telemetria</a>
-        <a href="#treino" data-view="treino">Simulador</a>
-      </nav>
+      </div>
 
       <div class="header-actions">
         <div id="header-quota-pill" class="quota-pill" title="Status dos orquestradores"></div>
         <button type="button" class="button quiet icon-btn" id="theme-toggle" aria-label="Alternar modo claro ou escuro" title="Alternar modo claro / escuro">
           <span id="theme-toggle-label">Modo Escuro</span>
         </button>
-        <a class="button quiet btn-site" href="https://valemind.tech/" target="_blank" rel="noopener">valemind.tech ↗</a>
+        <button type="button" class="button activity-trigger" id="activity-toggle" aria-controls="activity-rail" aria-expanded="false">
+          Atividade <b id="activity-unread" aria-live="polite"></b>
+        </button>
       </div>
     </div>
   </header>
 
+  <dialog id="navigation-drawer" class="navigation-drawer" aria-labelledby="navigation-title">
+    <div class="drawer-head"><h2 id="navigation-title">Navegação</h2>
+      <button type="button" class="button quiet" id="menu-close">Fechar</button></div>
+    <nav class="main-nav" aria-label="Navegação principal">
+      <a href="#base" data-view="base">Escritório</a>
+      <a href="#projetos" data-view="projetos">Projetos e Laboratório</a>
+      <a href="#missoes" data-view="missoes">Operações</a>
+      <a href="#tarefas" data-view="tarefas">Tarefas · ValeMind OS</a>
+      <a href="#acervo" data-view="acervo">Prévias e Contratos</a>
+      <a href="#central" data-view="central">Telemetria</a>
+      <a href="#treino" data-view="treino">Simulador</a>
+    </nav>
+    <a class="drawer-link small muted" href="https://valemind.tech/" target="_blank" rel="noopener">Site institucional</a>
+  </dialog>
+
+  <div class="workspace-shell">
   <main id="conteudo" class="page-shell">
     <!-- ESCRITÓRIO VIRTUAL -->
     <section id="base" class="view" aria-labelledby="base-title">
@@ -47,7 +61,7 @@
         <div>
           <p class="eyebrow"><span class="status-dot"></span> Engenharia de Software &amp; Operações</p>
           <h1 id="base-title">Base de operações<span class="accent">.</span></h1>
-          <p class="subtitle">Equipe fixa da ValeMind coordenada por Sol 6.2 e Carbon, com alocação sob demanda de estagiários e arquivamento automático de entregas.</p>
+          <p class="subtitle">Acompanhe a equipe no mapa, envie demandas e responda pelo painel de atividade.</p>
         </div>
         <div class="actions">
           <div id="connections" class="connections-inline"></div>
@@ -101,9 +115,8 @@
     <section id="projetos" class="view" aria-labelledby="projects-title" hidden>
       <header class="page-head">
         <div>
-          <p class="eyebrow">Gestão de Portfólio ValeMind</p>
-          <h1 id="projects-title">Portfólio Ativo &amp; Laboratório<span class="accent">.</span></h1>
-          <p class="subtitle">Organize os sistemas em operação e as frentes de descoberta, prévias comerciais e P&amp;D da ValeMind.</p>
+          <h1 id="projects-title">Projetos e Laboratório<span class="accent">.</span></h1>
+          <p class="subtitle">Edite os cartões e mova cada projeto entre Em andamento e Laboratório.</p>
         </div>
         <div class="actions">
           <button type="button" class="button primary" id="btn-new-project">+ Novo Projeto</button>
@@ -145,6 +158,14 @@
       <div id="mission-content" class="stack"></div>
     </section>
 
+    <section id="tarefas" class="view" aria-labelledby="tasks-title" hidden>
+      <header class="page-head">
+        <div><p class="eyebrow">ValeMind OS</p><h1 id="tasks-title">Tarefas da empresa<span class="accent">.</span></h1></div>
+        <a class="button quiet" href="https://valemind-os.vercel.app/tarefas" target="_blank" rel="noopener">Abrir quadro no ValeMind OS</a>
+      </header>
+      <div id="tasks-content" class="stack"></div>
+    </section>
+
     <!-- TELEMETRIA & QUOTAS -->
     <section id="central" class="view" aria-labelledby="central-title" hidden>
       <header class="page-head">
@@ -180,6 +201,20 @@
 
     <div id="notice" class="notice" role="status"></div>
   </main>
+  <button type="button" id="activity-backdrop" aria-label="Fechar painel de atividade" hidden></button>
+  <aside id="activity-rail" class="activity-rail" aria-labelledby="activity-title" tabindex="-1">
+    <header class="activity-header">
+      <div><h2 id="activity-title">Atividade</h2><span id="activity-count" class="small muted"></span></div>
+      <button type="button" class="button quiet btn-sm" id="activity-close">Fechar</button>
+      <button type="button" class="button quiet btn-sm" id="activity-read">Marcar como lidas</button>
+    </header>
+    <div class="activity-filters" id="activity-filters" role="group" aria-label="Filtrar atividade">
+      <button type="button" class="filter-pill" data-activity-filter="all" aria-pressed="true">Tudo</button>
+      <button type="button" class="filter-pill" data-activity-filter="alerts" aria-pressed="false" id="activity-alert-filter">Pendências</button>
+    </div>
+    <div id="activity-list" class="activity-list"></div>
+  </aside>
+  </div>
 
   <!-- MODAL DE VISUALIZAÇÃO DE PRÉVIAS DE DESIGN, CONTRATOS E DOCUMENTAÇÃO -->
   <div id="doc-modal" class="modal-backdrop" hidden>

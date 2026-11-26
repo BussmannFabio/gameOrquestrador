@@ -1,6 +1,6 @@
 # ValeMind. · Escritório Virtual & Orquestração
 
-Plataforma local do escritório virtual da **ValeMind** ([valemind.tech](https://valemind.tech/)) para gestão de **Portfólio Ativo** e **Laboratório**, orquestração da equipe fixa (**Sol 6.2** e **Carbon**) com verificação automática de saldo (5h e semanal), alocação sob demanda de **Estagiários** temporários, anexos de imagens/arquivos no plano e acesso direto às **Prévias de Design (Marketing)** e **Contratos (Jurídico)**.
+Escritório virtual local da ValeMind com equipe de agentes, projetos, atividade e acervo. O menu lateral abre pelo botão **Menu**. A lateral de **Atividade** reúne alertas, perguntas do Orquestrador e respostas com acesso às entregas. Em telas menores, abra a lateral pelo botão **Atividade**.
 
 ## Executar no Windows
 
@@ -17,10 +17,14 @@ Para configurar caminhos locais ou porta customizada, salve um arquivo `ValeMind
   - **Jurídico & Compliance** (Biblioteca Jurídica).
   - **Contábil & Estratégia** (Sala de Reunião e Estratégia).
 - **Estagiários Temporários:** Convocados na ilha de 4 estações da Sala Tech apenas durante a execução de tarefas e **dispensados automaticamente** ao final, preservando somente a documentação e os entregáveis no acervo.
-- **Portfólio Ativo & Laboratório:** Organização clara entre sistemas em produção/clientes ativos (**Portfólio Ativo**) e descobertas, propostas comerciais, prévias e P&D (**Laboratório**).
+- **Projetos e Laboratório.** Crie e edite cartões e mova-os entre **Em andamento** e **Laboratório** com o botão do cartão ou por arraste. Os projetos salvos conservam suas categorias. Selecione o projeto ao despachar uma demanda para vincular as entregas.
 - **Prévias & Contratos no Jogo:** Visualizador responsivo integrado para inspecionar prévias HTML/visuais de Marketing e ler/imprimir minutas e contratos do Jurídico.
 
-## Desenvolvimento e Compilação
+## Tarefas do ValeMind OS
+
+Abra **Menu → Tarefas · ValeMind OS** e conecte sua conta. **Usar no briefing** copia o conteúdo da tarefa para uma demanda que você pode revisar antes de enviar. **Abrir no ValeMind OS** leva à tarefa no quadro da empresa. A conexão consulta tarefas e mantém a sessão em memória enquanto o jogo está aberto. A senha é usada somente para entrar na plataforma.
+
+## Desenvolvimento e compilação
 
 ```sh
 npm start
