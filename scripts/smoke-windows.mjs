@@ -45,7 +45,7 @@ try {
   const health = await (await fetch(address + '/api/health')).json();
   assert.equal(health.brand, 'valemind');
   assert.equal(health.demo, true);
-  assert.equal(health.protocol, 4);
+  assert.equal(health.protocol, 5);
   assert.deepEqual(await (await fetch(address + '/api/valemind-os/session')).json(), { connected: false });
   assert.equal((await fetch(address + '/api/valemind-os/tasks')).status, 401);
   const state = await (await fetch(address + '/api/state')).json();

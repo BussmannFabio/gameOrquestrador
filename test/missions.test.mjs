@@ -253,10 +253,10 @@ test('attention notices show the actionable blocker and omit dependent jobs that
   assert.equal(waiting.context, request);
 });
 
-test('a running operation stores new context and closes its workspace when measured usage reaches budget', async () => {
+test('a running operation stores new context and closes its workspace on explicit request', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'valemind-control-'));
   const calls = [];
-  const board = await missionBoard({ directory, demo: false, measureSpend: async () => 25000,
+  const board = await missionBoard({ directory, demo: false,
     run: async args => { calls.push(args); return { ok: true, result: {} }; } });
   const mission = await board.submit({ id: randomUUID(), prompt: 'Revise o orçamento' });
   const job = mission.jobs[0];
@@ -264,7 +264,7 @@ test('a running operation stores new context and closes its workspace when measu
   await board.addContext(mission.id, 'Priorize o mês atual.');
   assert.match(await readFile(path.join(directory, 'VALEMIND-CONTEXTO-' + mission.id + '.md'), 'utf8'), /mês atual/);
   assert.match(buildOrder(mission, job), /Priorize/);
-  await board.tick();
+  await board.withdraw(mission.id);
   assert.deepEqual(calls, [['terminal', 'close', '--worktree', 'path:' + directory, '--all']]);
   assert.equal(mission.canceled, true);
   assert.equal(activeMission(mission), false);

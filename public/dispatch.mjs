@@ -286,6 +286,7 @@ export function createDispatch({
   function render(force = false) {
     const mission = operations[0];
     const notices = mission ? attentionNotices(mission) : [];
+    const tokens = mission ? budgetSpent(mission.usage) : 0;
     const total = mission?.total ?? mission?.jobs.length;
     const next = JSON.stringify([
       mission, operations.length, connectionError, submitError, sending, answering,
@@ -322,7 +323,7 @@ export function createDispatch({
             ${mission.xp ? `<span class="pill good">+${mission.xp} XP${mission.medal ? ' · ' + mission.medal : ''}</span>` : ''}
           </header>
           <div class="operation-controls">
-            <div class="operation-meter"><strong>Tokens da operação</strong><span>${escape(budgetSpent(mission.usage).toLocaleString('pt-BR'))} / ${mission.budget.toLocaleString('pt-BR')}</span><progress max="${mission.budget}" value="${budgetSpent(mission.usage)}"></progress></div>
+            <div class="operation-meter"><strong>Meta de tokens</strong><span>${escape(budgetSpent(mission.usage).toLocaleString('pt-BR'))} / ${mission.budget.toLocaleString('pt-BR')}</span><progress max="${mission.budget}" value="${tokens}"></progress>${mission.active && tokens >= mission.budget * 0.8 ? `<small class="token-notice">${tokens >= mission.budget ? "Meta ultrapassada" : "Perto da meta"}. A operação continua.</small>` : ""}</div>
             ${mission.active ? `<button type="button" class="button stop-operation" data-withdraw>${mission.stopRequested ? 'Confirmar parada no Orca' : 'Parar operação'}</button>
             <form data-context class="context-entry"><label for="operation-context">Adicionar contexto</label><textarea id="operation-context" name="context" required maxlength="2000" rows="2" placeholder="Oriente a equipe durante a execução"></textarea><button class="button primary">Enviar contexto</button></form>` : ''}
             ${mission.contextNotes?.length ? `<details><summary>Contexto enviado (${mission.contextNotes.length})</summary>${mission.contextNotes.map(note => '<p>' + escape(note) + '</p>').join('')}</details>` : ''}

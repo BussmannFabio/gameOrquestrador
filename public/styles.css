@@ -920,7 +920,7 @@ td { font-size: 0.88rem; }
 .gallery-item { margin: 0; display: grid; gap: 6px; }
 .gallery-item img { width: 100%; border-radius: 10px; border: 1px solid var(--edge); }
 
-@media (max-width: 1080px) {
+@media (max-width: 1450px) {
   .base-layout, .two-col { grid-template-columns: 1fr; }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -1003,7 +1003,7 @@ body { background: radial-gradient(ellipse at 12% 0%, color-mix(in srgb, var(--b
 @media (max-width: 1400px) {
   .workspace-shell .two-col { grid-template-columns: minmax(0,1fr); }
 }
-@media (max-width: 1080px) {
+@media (max-width: 1450px) {
   .workspace-shell { display: block; }
   .activity-rail { display: none; position: fixed; top: 0; right: 0; bottom: 0; width: min(385px, 92vw); margin: 0; z-index: 65; max-height: none; border-radius: 0; }
   .activity-rail[data-open] { display: grid; }
@@ -1023,3 +1023,17 @@ body { background: radial-gradient(ellipse at 12% 0%, color-mix(in srgb, var(--b
 @media print { .activity-rail, .navigation-drawer { display: none !important; } .workspace-shell { display: block; } }
 
 .operation-layout{display:grid;gap:1rem;min-width:0}.operation-layout>.stack{display:flex;flex-wrap:wrap;gap:.5rem}.operation-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1rem;align-items:center;padding:1rem;margin:1rem 0;background:var(--surface-soft,rgba(120,140,160,.09));border-radius:12px}.operation-meter{display:grid;gap:.35rem}.operation-meter progress,.context-entry textarea{width:100%}.context-entry,.operation-controls details{grid-column:1/-1}.context-entry{display:grid;gap:.5rem}.context-entry button{justify-self:end}.stop-operation{color:#a32336;background:#fff1f2;border-color:#db98a3}.mission-board{min-width:0}@media(max-width:640px){.operation-controls{grid-template-columns:1fr}.context-entry button,.stop-operation{width:100%}}
+
+/* The office map leads the workspace, with its controls and roster alongside. */
+.workspace-shell { width: min(1880px, calc(100% - 40px)); grid-template-columns: minmax(0, 1fr) minmax(275px, 300px); }
+.workspace-shell .base-layout { grid-template-columns: minmax(0, 1fr) minmax(240px, 290px); gap: clamp(12px, 2vw, 24px); }
+.office-stage { padding: clamp(6px, 1.2vw, 18px); border-radius: 20px; background: var(--inset); border: 1px solid var(--edge); }
+.workspace-shell .office { max-width: min(100%, 920px, max(660px, 92dvh)); margin-inline: auto; border-radius: 14px; }
+.office-toolbar { flex-wrap: wrap; }
+.token-notice { color: var(--amber, #a64b15); font-weight: 600; }
+@media (max-width: 950px) {
+  .workspace-shell .base-layout { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 620px) {
+  .workspace-shell { width: calc(100% - 24px); }
+}

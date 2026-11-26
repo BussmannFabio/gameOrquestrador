@@ -36,7 +36,7 @@ export function createActivity({ escape, reply, openDoc }) {
   const rail = document.querySelector('#activity-rail');
   const list = document.querySelector('#activity-list');
   const toggle = document.querySelector('#activity-toggle');
-  const mobile = matchMedia('(max-width: 1080px)');
+  const mobile = matchMedia('(max-width: 1450px)');
   let missions = [];
   let local = [];
   let read = new Set();
