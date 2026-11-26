@@ -15,3 +15,19 @@ jobs:
         with:
           node-version: '22'
       - run: npm test
+
+  windows-executable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          architecture: x64
+      - run: npm ci
+      - run: npm run build:windows
+      - run: npm run test:windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: turno-zero-windows-x64
+          path: dist/Turno Zero.exe

@@ -7,6 +7,12 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test",
-    "demo": "node server.mjs --demo"
+    "demo": "node server.mjs --demo",
+    "build:windows": "node scripts/build-windows.mjs",
+    "test:windows": "node scripts/smoke-windows.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "postject": "1.0.0-alpha.6"
   }
 }

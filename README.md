@@ -1,6 +1,18 @@
 # Turno Zero
 
-Jogo local de gestão de tokens para agentes de programação. A base em pixel art tem salas para missões, telemetria, treino e acompanhamento de agentes. Crie uma missão, escolha o escopo de cada ordem, registre evidências e tente entregar dentro de um orçamento.
+Jogo local de gestão de tokens para agentes de programação. Explore o escritório em pixel art, acompanhe os bonecos das suas sessões do Orca e conclua missões dentro de um orçamento.
+
+## Jogar no Windows
+
+Abra `Turno Zero.exe` com um duplo clique. O painel abre no navegador padrão. O executável leva o runtime e a interface embutidos. Mantenha a janela do Turno Zero aberta enquanto joga e feche-a para encerrar.
+
+Para começar com dados fictícios, execute `.\Turno Zero.exe` com `--demo` pelo terminal (no PowerShell, `& '.\Turno Zero.exe' --demo`). Caso precise configurar a porta ou os caminhos das ferramentas, salve um arquivo `Turno Zero.env` ao lado do executável usando as mesmas variáveis da seção **Ajustes por máquina**.
+
+## Explorar o escritório
+
+No cenário, use as setas para andar, Espaço para pular, ↓ para descer de uma plataforma e E para abrir a ficha de um boneco próximo. Os controles na tela também funcionam por toque. Clique em um boneco ou no cartão da equipe para identificá-lo.
+
+**Gerência, Execução, Marketing e Jurídico** são funções do jogo. A distribuição inicial usa o nome da sessão e do worktree e ocupa as salas disponíveis com os demais agentes. Salve um nome e uma função na ficha para mover o agente de sala. A personalização fica neste navegador. A ficha continua mostrando o provedor, o worktree e o estado detectado no Orca.
 
 ## Rodar depois de clonar
 
@@ -12,9 +24,21 @@ cd NOME_DO_REPOSITORIO
 npm start
 ```
 
-Abra [http://127.0.0.1:4321](http://127.0.0.1:4321). Use sempre o mesmo endereço e porta para manter o acesso às missões salvas naquele navegador. Não há dependências para instalar. No PowerShell, use `npm.cmd start` se a política de execução bloquear o script do npm, ou `node server.mjs` em qualquer plataforma.
+Abra [http://127.0.0.1:4321](http://127.0.0.1:4321). Use sempre o mesmo endereço e porta para manter o acesso às missões salvas naquele navegador. O servidor tem apenas dependências nativas do Node. No PowerShell, use `npm.cmd start` se a política de execução bloquear o script do npm, ou `node server.mjs` em qualquer plataforma.
 
 Para jogar sem ler dados de agentes, execute `npm run demo` e abra **Treino**. Pare o servidor com Ctrl+C. Para os testes, execute `npm test`.
+
+### Gerar o executável
+
+No Windows com Node.js 24, rode:
+
+```sh
+npm ci
+npm run build:windows
+npm run test:windows
+```
+
+O arquivo `dist/Turno Zero.exe` pode ser colocado na Área de Trabalho ou enviado a outra pessoa. O executável é gerado para a arquitetura do Node usado na compilação. No GitHub, o workflow **Testes** gera um artefato Windows x64 disponível em **Actions**.
 
 ## Usar com seus próprios agentes
 

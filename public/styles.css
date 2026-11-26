@@ -166,23 +166,39 @@ tr:last-child td { border-bottom: 0; }
 .error { color: var(--error); }
 .warn { color: var(--warm); }
 .base-icon { border: 1.5px solid currentColor; box-shadow: inset 0 0 0 2px var(--sidebar); background: currentColor; }
-.base-layout { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(250px, 1fr); gap: 18px; align-items: start; }
-.office { position: relative; isolation: isolate; aspect-ratio: 360 / 278; border: 1px solid var(--edge); border-radius: var(--radius); overflow: hidden; background: var(--inset); }
+.base-layout { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(225px, .9fr); gap: 18px; align-items: start; }
+.office-stage { display: grid; gap: 11px; min-width: 0; }
+.office { position: relative; isolation: isolate; aspect-ratio: 488 / 300; border: 1px solid var(--edge); border-radius: var(--radius); overflow: hidden; background: var(--inset); cursor: crosshair; }
 .office canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
-.room { position: absolute; display: grid; align-content: end; justify-content: start; padding: 0 4% 2.5% 4%; width: 39.4%; height: 36%; text-decoration: none; border: 2px solid transparent; color: var(--text); background: transparent; text-align: left; }
-.room span { color: var(--text); background: #141321ef; border: 1px solid #786c91; padding: 3px 6px; font-weight: 660; font-size: clamp(.68rem, 1.3vw, .94rem); line-height: 1.25; box-shadow: 2px 2px 0 #201e2a; }
-.room:hover, .room:focus-visible { background: #c7adff12; border-color: #c8b4f5; outline-offset: -3px; }
-.room[aria-expanded="true"] { border-color: var(--accent); }
-.room-mission, .room-training { left: 6.25%; }
-.room-central, .room-agents { left: 54.65%; }
-.room-mission, .room-central { top: 8.1%; }
-.room-training, .room-agents { top: 54.85%; }
+.office-signs { position: absolute; inset: 0; pointer-events: none; }
+.office-signs span { position: absolute; font-size: clamp(.57rem, 1vw, .82rem); line-height: 1.2; font-weight: 650; color: var(--text); background: #201a2ce8; border: 1px solid #887598; padding: 2px 5px; }
+.office-signs span:nth-child(odd) { left: 6%; }
+.office-signs span:nth-child(even) { left: 56%; }
+.office-signs span:nth-child(-n+2) { top: 8.3%; }
+.office-signs span:nth-child(n+3) { top: 56.4%; }
+.office-controls { display: grid; gap: 8px; }
+.office-controls .button { min-width: 42px; touch-action: none; user-select: none; }
+#office-interaction:empty { display: none; }
+.agent-roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 7px; }
+.agent-row { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 9px; align-items: center; text-align: left; color: var(--text); border: 1px solid var(--edge); border-radius: 8px; background: var(--inset); padding: 8px; }
+.agent-row:hover, .agent-row.active { border-color: var(--role-color, var(--violet)); }
+.agent-row span { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.agent-row strong { font-size: .88rem; }
+.agent-row small { color: var(--muted); }
+.agent-icon { position: relative; width: 12px; height: 11px; margin: 1px auto 0; background: #e9b69f; box-shadow: 0 -3px #504153, 0 7px var(--role-color, var(--violet)), -2px 9px var(--role-color, var(--violet)), 2px 9px var(--role-color, var(--violet)); }
+.agent-icon::after { content: ""; position: absolute; left: 3px; top: 4px; background: #392830; width: 2px; height: 2px; box-shadow: 5px 0 #392830; }
+.role-manager { --role-color: #ffd675; }
+.role-executor { --role-color: #bba5ff; }
+.role-marketing { --role-color: #74e6c5; }
+.role-legal { --role-color: #ffacad; }
+.agent-form { margin-top: 12px; }
+.agent-context { margin-top: 6px; }
 #office-mission h2 { overflow-wrap: anywhere; }
 #mission-telemetry { display: grid; gap: 18px; }
 #evidence-form { margin-top: 18px; }
 @media (max-width: 1050px) {
   .base-layout { grid-template-columns: 1fr; }
-  .office { width: 100%; max-width: 720px; }
+  .office { width: 100%; max-width: 880px; }
 }
 
 @media (max-width: 1060px) {

@@ -1,4 +1,6 @@
 node_modules/
+/dist/
+/Turno Zero.env
 .env
 .env.*
 !.env.example

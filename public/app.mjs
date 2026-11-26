@@ -2,7 +2,7 @@ import {
   steps, providers, budgetSpent, grossUsage, cacheRate, finishMission,
   buildBrief, training, moves, trainingResult
 } from './game.mjs';
-import { drawOffice } from './office.mjs';
+import { agentState, makeTeam, mountOffice, roles } from './office.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const format = new Intl.NumberFormat('pt-BR');
@@ -12,6 +12,12 @@ const labels = { ...providers, local: 'Terminal local' };
 const parts = [['input', 'Entrada sem cache'], ['cache', 'Cache lido'], ['output', 'Saída']];
 const stateKey = 'turno-zero:1';
 const views = ['base', 'central', 'missoes', 'treino'];
+const demoAgents = [
+  { id: 'demo-1', label: 'Gerência da missão', provider: 'codex', state: 'idle' },
+  { id: 'demo-2', label: 'Ajustar prévia mobile', provider: 'codex', state: 'working' },
+  { id: 'demo-3', label: 'Marketing da loja', provider: 'antigravity', state: 'done' },
+  { id: 'demo-4', label: 'Revisar contrato', provider: 'antigravity', state: 'waiting' }
+].map(agent => ({ ...agent, worktree: 'Escritório de demonstração' }));
 
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -38,6 +44,13 @@ let fetchError = '';
 let requestId = 0;
 let noticeTimer;
 let finishRunning = false;
+let selectedAgent = null;
+let team = [];
+const office = mountOffice({
+  canvas: $('#office-art'), screen: $('#office-screen'), controls: $('#office-controls'),
+  onSelect: selectAgent,
+  onHint: message => { $('#office-interaction').textContent = message; }
+});
 
 function save() {
   try {
@@ -104,9 +117,14 @@ async function refresh() {
 
 function renderBase() {
   const workspaces = snapshot?.workspaces ?? [];
-  const run = workspaces.flatMap(item => item.agents);
-  const active = (provider) => run.some(agent => agent.provider === provider && agent.state === 'working' && !agent.interrupted);
-  drawOffice($('#office-art'), { codex: active('codex'), antigravity: active('antigravity') });
+  const agents = workspaces.flatMap(worktree => worktree.agents.map(agent => ({
+    ...agent, id: String(agent.id), worktree: worktree.name, path: worktree.path, branch: worktree.branch
+  })));
+  team = makeTeam(snapshot?.demo ? demoAgents : agents, game.staff);
+  if (!team.some(agent => agent.id === selectedAgent)) selectedAgent = null;
+  office.render(team, selectedAgent);
+  renderRoster();
+  if (!$('#office-profile').contains(document.activeElement)) renderAgentProfile();
   const mission = game.mission;
   const countNow = snapshot?.mission?.totals;
   $('#office-mission').innerHTML = mission ?
@@ -115,14 +133,68 @@ function renderBase() {
       <a class="button primary" href="#missoes">Continuar missão</a></section>` :
     `<section class="panel"><header class="panel-header"><div><h2>Planeje a próxima entrega</h2><p class="small muted">Escolha um worktree e o limite de tokens da sua equipe.</p></div></header>
       <div class="actions"><a class="button primary" href="#missoes">Criar missão</a><a class="button" href="#treino">Jogar treino</a></div></section>`;
-  const stages = { working: 'Trabalhando', done: 'Concluído', idle: 'Ocioso', waiting: 'Aguardando', blocked: 'Bloqueado' };
-  const present = workspaces.filter(item => item.agents.length).flatMap(worktree => worktree.agents.map(agent => ({ ...agent, worktree })));
-  $('#office-agent-list').innerHTML = present.length ?
-    `<div class="providers">${present.slice(0, 20).map(agent =>
-      `<div class="provider"><span>${escape(labels[agent.provider] ?? agent.provider ?? 'Agente')}</span>
-       <span class="pill ${agent.state === 'working' && !agent.interrupted ? 'good' : ''}">${agent.interrupted ? 'Interrompido' : escape(stages[agent.state] ?? agent.state ?? 'Estado desconhecido')}</span>
-       <span class="small muted wrap">${escape(agent.worktree.name)}</span></div>`).join('')}</div>` :
-    `<p class="empty">${snapshot?.orca.online ? 'Nenhuma sessão visível no Orca.' : 'Abra o Orca e atualize para ver os estados dos agentes.'}</p>`;
+}
+
+function providerName(agent) {
+  return labels[agent.provider] ?? agent.provider ?? 'Agente';
+}
+
+function renderRoster() {
+  const list = $('#office-agent-list');
+  $('#office-count').textContent = snapshot?.demo ? 'Equipe de demonstração' :
+    team.length + (team.length === 1 ? ' sessão do Orca' : ' sessões do Orca') +
+    (snapshot?.orca.truncated ? ' · lista parcial' : '');
+  if (list.contains(document.activeElement)) {
+    const buttons = [...list.querySelectorAll('[data-agent]')];
+    const byId = new Map(team.map(agent => [agent.id, agent]));
+    if (buttons.length === team.length && buttons.every(button => byId.has(button.dataset.agent))) {
+      for (const button of buttons) {
+        const agent = byId.get(button.dataset.agent);
+        const active = agent.id === selectedAgent;
+        button.setAttribute('aria-pressed', String(active));
+        button.className = 'agent-row role-' + agent.role + (active ? ' active' : '');
+        button.querySelector('strong').textContent = agent.name;
+        button.querySelector('small').textContent = agentState(agent);
+      }
+      return;
+    }
+  }
+  list.innerHTML = team.length ?
+    `<div class="agent-roster">${team.map(agent =>
+      `<button type="button" class="agent-row role-${agent.role}${agent.id === selectedAgent ? ' active' : ''}" aria-pressed="${agent.id === selectedAgent}" data-agent="${escape(agent.id)}">
+        <i class="agent-icon" aria-hidden="true"></i><span><strong>${escape(agent.name)}</strong>
+        <small>${escape(agentState(agent))}</small></span>
+      </button>`).join('')}</div>` :
+    `<p class="empty">${snapshot?.orca.online ? 'Nenhuma sessão visível no Orca.' : 'Abra o Orca e atualize para trazer seus agentes para o escritório.'}</p>`;
+}
+
+function selectAgent(id) {
+  const agent = team.find(item => item.id === id);
+  if (!agent) return;
+  selectedAgent = id;
+  $('#office-interaction').textContent = agent.name + ' · ' + agentState(agent);
+  office.render(team, selectedAgent);
+  renderRoster();
+  renderAgentProfile();
+}
+
+function renderAgentProfile() {
+  const profile = $('#office-profile');
+  const agent = team.find(item => item.id === selectedAgent);
+  profile.hidden = !agent;
+  if (!agent) return;
+  const customName = game.staff?.[agent.id]?.name ?? '';
+  profile.innerHTML = `<header class="panel-header"><div><h2 class="wrap">${escape(agent.name)}</h2>
+    <p class="small muted">${escape(providerName(agent))} · ${escape(agentState(agent))}</p></div>
+    <span class="pill">${roles[agent.role].name}</span></header>
+    <p class="small muted wrap">${escape(agent.worktree)}${agent.branch ? ' · ' + escape(agent.branch) : ''}</p>
+    ${agent.label ? `<p class="small muted wrap agent-context">${escape(agent.label)}</p>` : ''}
+    <form class="form agent-form" id="agent-profile-form">
+      <label>Nome no jogo<input name="name" maxlength="45" value="${escape(customName)}" placeholder="${escape(agent.name)}"></label>
+      <label>Função<select name="role">${Object.entries(roles).map(([key, role]) =>
+        `<option value="${key}"${key === agent.role ? ' selected' : ''}>${role.name}</option>`).join('')}</select></label>
+      <button type="submit" class="button">Salvar ficha</button>
+    </form>`;
 }
 
 function providerBreakdown(values) {
@@ -383,6 +455,7 @@ function route() {
     else nav.removeAttribute('aria-current');
   }
   document.title = ({ base: 'Base', central: 'Central', missoes: 'Missões', treino: 'Treino' })[view] + ' · Turno Zero';
+  office.show(view === 'base');
   if (view === 'base') renderBase();
 }
 
@@ -450,9 +523,19 @@ async function closeMission(form, button) {
 document.addEventListener('submit', event => {
   const form = event.target;
   const { id } = form;
-  if (!['new-mission', 'evidence-form', 'finish-form', 'attach-form', 'brief-form'].includes(id)) return;
+  if (!['new-mission', 'evidence-form', 'finish-form', 'attach-form', 'brief-form', 'agent-profile-form'].includes(id)) return;
   event.preventDefault();
   const data = new FormData(form);
+  if (id === 'agent-profile-form') {
+    const role = data.get('role');
+    if (!selectedAgent || !Object.hasOwn(roles, role)) return;
+    game.staff = { ...game.staff, [selectedAgent]: { name: data.get('name').trim(), role } };
+    save();
+    renderBase();
+    selectAgent(selectedAgent);
+    notice('Ficha atualizada.');
+    return;
+  }
   if (id === 'new-mission') startMission(data);
   if (id === 'evidence-form') recordEvidence(data);
   if (id === 'finish-form') void closeMission(data, form.querySelector('button[type="submit"]'));
@@ -471,11 +554,7 @@ document.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
   if (button.hasAttribute('data-refresh')) void refresh();
-  if (button.id === 'show-agents') {
-    const panel = $('#office-agents');
-    panel.hidden = !panel.hidden;
-    button.setAttribute('aria-expanded', String(!panel.hidden));
-  }
+  if (button.dataset.agent) selectAgent(button.dataset.agent);
   if (button.hasAttribute('data-move') && game.choices.length < moves.length) {
     game.choices.push(Number(button.dataset.move));
     save();
