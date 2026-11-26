@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Turno Zero</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#base" aria-label="Turno Zero, base">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>Turno <b>Zero</b></span>
+      </a>
+      <nav class="nav" aria-label="Navegação principal">
+        <a href="#base" data-view="base"><span class="nav-icon base-icon" aria-hidden="true"></span>Base</a>
+        <a href="#central" data-view="central"><span class="nav-icon overview-icon" aria-hidden="true"></span>Central</a>
+        <a href="#missoes" data-view="missoes"><span class="nav-icon mission-icon" aria-hidden="true"></span>Missões</a>
+        <a href="#treino" data-view="treino"><span class="nav-icon training-icon" aria-hidden="true"></span>Treino</a>
+      </nav>
+      <section class="connections" aria-label="Conexões locais">
+        <p class="eyebrow">Fontes locais</p>
+        <div id="connections"><p class="muted">Consultando registros…</p></div>
+      </section>
+    </aside>
+
+    <main id="conteudo">
+      <section id="base" class="view" aria-labelledby="base-title">
+        <header class="page-head">
+          <div>
+            <p class="eyebrow">Turno Zero</p>
+            <h1 id="base-title">Base de operações</h1>
+            <p class="subtitle">Escolha uma sala para acompanhar seus agentes ou iniciar uma missão.</p>
+          </div>
+          <button type="button" class="button" data-refresh>Atualizar</button>
+        </header>
+        <div class="base-layout">
+          <div class="office" aria-label="Mapa da base">
+            <canvas id="office-art" width="360" height="278" aria-hidden="true"></canvas>
+            <a class="room room-mission" href="#missoes"><span>Missões</span></a>
+            <a class="room room-central" href="#central"><span>Central de tokens</span></a>
+            <a class="room room-training" href="#treino"><span>Treino</span></a>
+            <button type="button" class="room room-agents" id="show-agents" aria-controls="office-agents" aria-expanded="false"><span>Agentes</span></button>
+          </div>
+          <div class="stack" id="base-status">
+            <div id="office-mission"></div>
+            <section class="panel" id="office-agents" aria-labelledby="office-agents-title" hidden>
+              <header class="panel-header"><div><h2 id="office-agents-title">Posto dos agentes</h2><p class="small muted">Worktrees visíveis no Orca.</p></div></header>
+              <div id="office-agent-list"></div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section id="central" class="view" aria-labelledby="central-title" hidden>
+        <header class="page-head">
+          <div>
+            <p class="eyebrow">Telemetria local</p>
+            <h1 id="central-title">Central de tokens</h1>
+            <p class="subtitle">Acompanhe o contexto, o cache e a saída dos seus agentes.</p>
+          </div>
+          <div class="actions">
+            <label class="visually-hidden" for="period">Período</label>
+            <select id="period"><option value="1">Hoje</option><option value="7" selected>Últimos 7 dias</option><option value="30">Últimos 30 dias</option></select>
+            <button type="button" class="button" data-refresh>Atualizar</button>
+          </div>
+        </header>
+        <div id="central-data" class="stack"><p class="empty">Lendo os contadores locais…</p></div>
+      </section>
+
+      <section id="missoes" class="view" aria-labelledby="mission-title" hidden>
+        <header class="page-head">
+          <div>
+            <p class="eyebrow">Operações</p>
+            <h1 id="mission-title">Missões</h1>
+            <p class="subtitle">Transforme uma entrega real em um desafio de orçamento.</p>
+          </div>
+          <button type="button" class="button" data-refresh>Atualizar</button>
+        </header>
+        <div id="mission-content" class="stack"></div>
+      </section>
+
+      <section id="treino" class="view" aria-labelledby="training-title" hidden>
+        <header class="page-head">
+          <div>
+            <p class="eyebrow">Simulação</p>
+            <h1 id="training-title">Treino</h1>
+            <p class="subtitle">Experimente as decisões da missão com custos fictícios e sem chamadas de IA.</p>
+          </div>
+        </header>
+        <div id="training-content"></div>
+      </section>
+      <div id="notice" class="notice" role="status"></div>
+    </main>
+  </div>
+</body>
+</html>

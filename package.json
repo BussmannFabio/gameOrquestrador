@@ -1,0 +1,12 @@
+{
+  "name": "turno-zero",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.9" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test",
+    "demo": "node server.mjs --demo"
+  }
+}
