@@ -376,7 +376,7 @@ export class UsageCards {
       // Opus e Sonnet são janelas do Claude: no Codex não existem.
       const opus = codex ? null : usageWindowView(u.sevenDayOpus, u.fetchedAt, now, WEEK_MS);
       const sonnet = codex ? null : usageWindowView(u.sevenDaySonnet, u.fetchedAt, now, WEEK_MS);
-      if (opus) rows.push(['Opus (semana)', opus.summary]);
+      if (opus) rows.push([isAg ? 'Claude/GPT (semana)' : 'Opus (semana)', isAg ? fmtAg(opus) : opus.summary]);
       if (sonnet) rows.push(['Sonnet (semana)', sonnet.summary]);
     }
     if (u && state === 'noquota') rows.push(['Cota', 'sem cota nem créditos agora']);
