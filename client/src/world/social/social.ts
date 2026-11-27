@@ -751,7 +751,7 @@ export class Social {
         [m.pose, m.held] = ['sit', m.carry === 'none' ? 'none' : m.carry];
         break;
       case 'mirror':
-        [m.pose, m.held] = ['groom', rng() < 0.5 ? 'lipstick' : 'comb'];
+        [m.pose, m.held] = ['groom', c?.info.look === 'f' && rng() < 0.5 ? 'lipstick' : 'comb'];
         break;
       default:
         [m.pose, m.held] = ['stand', 'none'];

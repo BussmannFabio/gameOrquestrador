@@ -65,12 +65,12 @@ export async function dispatchValeMind(
   launching = true;
   try {
     const data = await readJson(req, MAX_ATTACHMENT_REQUEST_BYTES) as Record<string, unknown> | null;
-    const { project, provider, model, effort, prompt, folder, linkedProject, prospectName, replaceAgentId, attachments, executionMode } = data ?? {};
+    const { project, provider, model, effort, prompt, folder, linkedProject, prospectName, replaceAgentId, attachments, executionMode, scope, pcFolder } = data ?? {};
     const oldAgentId = typeof replaceAgentId === 'string' && replaceAgentId.trim() ? replaceAgentId.trim() : undefined;
     const mode = executionMode === 'direct' || executionMode === 'orca' ? executionMode : 'auto';
     if (typeof project !== 'string' || !project.trim() ||
       (provider !== 'codex' && provider !== 'gemini' && provider !== 'antigravity') ||
-      typeof prompt !== 'string' || !prompt.startsWith(`[VM:${project}:`) || prompt.length > 16000 ||
+      typeof prompt !== 'string' || !prompt.startsWith(`[VM:${project}:`) || prompt.length > 24000 ||
       typeof model !== 'string' || (model && !/^[a-zA-Z0-9][\w./:-]{0,99}$/.test(model))) {
       return sendJson(res, 400, { error: 'Confira o projeto, provedor, modelo e tarefa.' });
     }
@@ -81,6 +81,8 @@ export async function dispatchValeMind(
       folder: typeof folder === 'string' ? folder : undefined,
       linkedProject: typeof linkedProject === 'string' ? linkedProject : undefined,
       prospectName: typeof prospectName === 'string' ? prospectName : undefined,
+      scope: scope === 'pc' ? 'pc' : 'project',
+      pcFolder: typeof pcFolder === 'string' ? pcFolder : undefined,
     });
     if ('error' in resolved) return sendJson(res, 400, { error: resolved.error });
     const cwd = resolved.cwd;

@@ -179,6 +179,8 @@ export interface AgentInfo {
    * e perguntou pela caixa de entrada há pouco. Ver POST /api/messages.
    */
   canMessage?: boolean;
+  /** Membro humano residente no escritório virtual (sem sessão de IA vinculada). */
+  resident?: boolean;
 }
 
 export interface RoomInfo {

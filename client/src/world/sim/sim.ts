@@ -261,6 +261,13 @@ export class Sim {
   private updateAgent(ch: Character, a: AgentInfo, now: number): void {
     const prevStatus = ch.info.status;
     const hadShells = !!ch.info.shells?.length;
+    if (ch.info.look !== a.look || ch.info.seed !== a.seed) {
+      try {
+        ch.appearance = this.art.appearanceFromSeed(a.seed, { look: a.look, sub: a.kind === 'sub' });
+      } catch {
+        // Mantém a aparência atual se o módulo de arte ainda não estiver pronto.
+      }
+    }
     ch.info = a;
     ch.missingSince = null;
     if (a.roomId !== ch.roomId && !ch.leaving) {
@@ -436,6 +443,7 @@ export class Sim {
       !!home &&
       roomsSeated.has(ch.roomId) &&
       now - ch.info.statusSince >= INITIAL_LOUNGE_MIN_IDLE_MS &&
+      !ch.info.resident &&
       !isLongIdle(ch.info.status, ch.info.statusSince, now) &&
       ch.rng() < INITIAL_LOUNGE_SHARE;
     if (relaxing) {
@@ -576,7 +584,7 @@ export class Sim {
       if (ch.info.kind === 'sub' && !ch.leaving) this.refreshMode(ch);
       // comando em primeiro plano passou dos 10 s (ou a espera acabou): muda de modo sem snapshot novo
       else if (!ch.leaving && (ch.mode === 'shell' || (ch.info.status === 'working' && ch.info.shells?.length))) this.refreshMode(ch);
-      if (ch.mode === 'idle' && isLongIdle(ch.info.status, ch.info.statusSince, now) && ch.atSpot === ch.homeSpot && ch.pose === 'sleep' && ch.icon !== 'zzz') {
+      if (ch.mode === 'idle' && !ch.info.resident && isLongIdle(ch.info.status, ch.info.statusSince, now) && ch.atSpot === ch.homeSpot && ch.pose === 'sleep' && ch.icon !== 'zzz') {
         ch.setIcon('zzz', 1e12, now);
       }
     }
@@ -1176,7 +1184,7 @@ export class Sim {
     if (ch.atSpot !== ch.homeSpot) return this.planGoHome(ch, now);
     ch.arriving = false;
     if (ch.info.title?.startsWith('[VM:')) return false;
-    if (ch.mode === 'idle' && !isLongIdle(ch.info.status, ch.info.statusSince, now)) {
+    if (ch.mode === 'idle' && (ch.info.resident || !isLongIdle(ch.info.status, ch.info.statusSince, now))) {
       if (!ch.nextOutingAt) ch.nextOutingAt = now + idleSitMs(ch.rng, this.options().liveliness);
       if (now >= ch.nextOutingAt) {
         if (this.planOuting(ch, now)) return true;
@@ -1646,7 +1654,7 @@ export class Sim {
     if (atHome && ch.mode === 'work') ch.setPose('type', laptop ? 'laptop' : 'none');
     else if (atHome && ch.mode === 'wait') ch.setPose('raise_hand');
     else if (atHome && ch.mode === 'shell') this.shellPose(ch, spot, now);
-    else if (ch.mode === 'idle' && isLongIdle(ch.info.status, ch.info.statusSince, now)) ch.setPose('sleep');
+    else if (ch.mode === 'idle' && !ch.info.resident && isLongIdle(ch.info.status, ch.info.statusSince, now)) ch.setPose('sleep');
     else ch.setPose('sit');
   }
 

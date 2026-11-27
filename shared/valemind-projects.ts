@@ -38,6 +38,40 @@ export const initialProjects: readonly ValeMindProject[] = [
   { id: 'vale-mind', name: 'Vale Mind', category: 'active', defaultDesktopFolder: 'valemind', builtin: true },
 ];
 
+export interface ValeMindResident {
+  id: string;
+  name: string;
+  look: 'f' | 'm';
+  role: string;
+  roomId: string;
+  title?: string;
+  icon?: string;
+  seed?: number;
+}
+
+export const VALEMIND_INTERN_ROOM = { id: 'estagiarios', name: 'Sala de Estagiários' } as const;
+
+export const VALEMIND_RESIDENTS: readonly ValeMindResident[] = [
+  {
+    id: 'resident:brian',
+    name: 'Brian Behaga',
+    look: 'm',
+    role: 'Gerente de Estratégia',
+    roomId: 'vale-mind',
+    title: 'Gerente de Estratégia · Vale Mind',
+    icon: '🧭',
+  },
+  {
+    id: 'resident:fabio',
+    name: 'Fábio TheBIG',
+    look: 'm',
+    role: 'Gerente de Desenvolvimento',
+    roomId: 'vale-mind',
+    title: 'Gerente de Desenvolvimento · Vale Mind',
+    icon: '💻',
+  },
+];
+
 function normPath(p: string): string {
   return p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 }

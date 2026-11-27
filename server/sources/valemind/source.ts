@@ -118,6 +118,10 @@ export class ValeMindSource implements AgentSource {
   private readonly convToAgentId = new Map<string, string>();
   /** Subagentes detectados dentro de transcripts locais (para não duplicar como agente principal). */
   private readonly knownSubagentConvs = new Set<string>();
+  /** Mapeamento subagente convId -> conversa pai convId. */
+  private readonly subConvToParentConv = new Map<string, string>();
+  /** Subagentes já concluídos/removidos no mtime em que pararam, para evitar flood de antigos. */
+  private readonly completedSubConvs = new Map<string, number>();
   private geminiAccountId = '.antigravity';
   private claudeAccountId = '.antigravity-3p';
   private quotaTimer: ReturnType<typeof setInterval> | null = null;
@@ -269,7 +273,10 @@ export class ValeMindSource implements AgentSource {
         const raw = readFileSync(c.tPath, 'utf8');
         const subMatches = raw.matchAll(/"conversationId"\s*:\s*(?:\\"|")([0-9a-f-]{32,})(?:\\"|")/gi);
         for (const m of subMatches) {
-          if (m[1] && m[1] !== c.convId) this.knownSubagentConvs.add(m[1]);
+          if (m[1] && m[1] !== c.convId) {
+            this.knownSubagentConvs.add(m[1]);
+            this.subConvToParentConv.set(m[1], c.convId);
+          }
         }
       } catch {
         // ignore
@@ -359,6 +366,51 @@ export class ValeMindSource implements AgentSource {
       });
 
       this.pollSingleAgyBrain(session, c.mtimeMs);
+    }
+
+    // Terceira passada: registra subagentes locais ativos e conclui os que pararam.
+    for (const c of candidates) {
+      if (!this.knownSubagentConvs.has(c.convId)) continue;
+      const parentConvId = this.subConvToParentConv.get(c.convId);
+      const parentAgentId = parentConvId ? this.convToAgentId.get(parentConvId) : undefined;
+      if (!parentAgentId) continue;
+
+      const parentOffice = this.opts.office.get(parentAgentId);
+      if (!parentOffice || parentOffice.status === 'offline') continue;
+
+      const account = this.sessions.get(parentAgentId)?.account ?? parentOffice.account;
+      const subId = `${account}:sub:${c.convId}`;
+      const isActive = now - c.mtimeMs < LOCAL_BRAIN_WORKING_MS;
+
+      if (this.opts.office.has(subId)) {
+        if (!isActive) {
+          if (!this.opts.office.isSubDone(subId)) {
+            this.opts.office.completeSub(subId);
+          }
+          this.completedSubConvs.set(c.convId, c.mtimeMs);
+        } else if (this.opts.office.isSubDone(subId) && this.completedSubConvs.get(c.convId) !== c.mtimeMs) {
+          this.opts.office.reactivateSub(subId);
+          this.completedSubConvs.delete(c.convId);
+        }
+        continue;
+      }
+
+      if (!isActive || this.completedSubConvs.get(c.convId) === c.mtimeMs) continue;
+
+      const meta = this.inspectBrainHeader(c.tPath);
+      const role = meta?.role && meta.role !== 'Agente principal' ? meta.role : 'Estagiário';
+      const added = this.opts.office.addSub({
+        id: subId,
+        parentId: parentAgentId,
+        sessionId: c.convId,
+        role,
+        title: meta?.title,
+        background: true,
+        startedAt: meta?.startedAt ?? c.birthtimeMs,
+      });
+      if (added) {
+        this.completedSubConvs.delete(c.convId);
+      }
     }
   }
 

@@ -53,7 +53,7 @@ export class Notifier implements UiComponent {
     else if (n.level === 'success') this.sounds.play('pop');
     if (n.level === 'alert' && prefs.browserNotifications && document.hidden && notificationState() === 'granted') {
       try {
-        const notification = new Notification('Habblaud — precisa de você', {
+        const notification = new Notification('ValeMind — precisa de você', {
           body: n.text,
           tag: n.agentId ?? n.id,
           icon: '/assets/valemind-icon.png',

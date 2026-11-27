@@ -1,7 +1,13 @@
 // Modelo do escritório: agentes (reais e de demonstração), salas, feed e avisos.
 // Os observadores de fontes (sources/watcher.ts) chamam os métodos de mutação; o hub SSE
 // chama commit() (com throttle) para obter o snapshot novo, o feed e os avisos pendentes.
-import { initialProjects, projectForPath, teamRole } from '../../shared/valemind-projects';
+import {
+  initialProjects,
+  projectForPath,
+  teamRole,
+  VALEMIND_INTERN_ROOM,
+  type ValeMindResident,
+} from '../../shared/valemind-projects';
 import type {
   AccountInfo,
   Activity,
@@ -26,6 +32,8 @@ import { SHELL_WAIT_TOOL, SPECIAL, type ShellOutcome } from '../../shared/activi
 import { DemoSimulator } from '../../shared/demo/simulator';
 import { describeGitHubEvent, githubEventKey, RoomEffects, type GitHubEvent } from '../../shared/github';
 import { hash32 } from '../../shared/hash';
+import { inferLookFromName } from '../../shared/names';
+import { loadValeMindResidents } from '../http/valemind-projects';
 import { applyPermission } from '../permissions/registry';
 import type { NameStore } from './names';
 import { normalizeCwd, roomDisplayNames, SlotAllocator } from './rooms';
@@ -180,10 +188,17 @@ export class Office {
   /** Festa/alarme das salas (eventos do GitHub). */
   private effects = new RoomEffects();
   private seq = 0;
+  private residentsCache: ValeMindResident[] | null = null;
   private readonly now: () => number;
 
   constructor(private readonly deps: OfficeDeps) {
     this.now = deps.now ?? Date.now;
+  }
+
+  reloadValeMindResidents(list?: ValeMindResident[]): void {
+    this.residentsCache = list ? list.map((r) => ({ ...r })) : loadValeMindResidents();
+    this.dirty = true;
+    this.listeners.forEach((cb) => cb());
   }
 
   /** Avisado (síncrono) sempre que algo muda; o hub decide quando fazer commit(). */
@@ -259,7 +274,12 @@ export class Office {
     const rec = this.agents.get(id);
     if (rec) return { agent: cloneAgent(rec.info), history: rec.history.slice() };
     const demo = this.demoSnap?.agents.find((a) => a.id === id);
-    return demo ? { agent: cloneAgent(demo), history: demo.recent.slice() } : undefined;
+    if (demo) return { agent: cloneAgent(demo), history: demo.recent.slice() };
+    if (process.env.VALEMIND_OFFICE === '1') {
+      const resident = this.valemindResidents().find((r) => r.id === id);
+      if (resident) return { agent: cloneAgent(resident), history: resident.recent.slice() };
+    }
+    return undefined;
   }
 
   recentFeed(n: number): FeedItem[] {
@@ -853,7 +873,9 @@ export class Office {
             error: undefined,
           };
         }
-        return { ...trimmed, roomId: project?.id ?? general.id, ...(role ? { name: role, role } : {}) };
+        const displayName = role ?? trimmed.name;
+        const look = inferLookFromName(displayName, trimmed.look);
+        return { ...trimmed, roomId: project?.id ?? general.id, look, ...(role ? { name: role, role } : {}) };
       });
       // Mantém 1 agente ativo/mais recente por função de equipe em cada sala (ao trocar motor, o novo substitui o antigo).
       const byRole = new Map<string, AgentInfo>();
@@ -875,22 +897,88 @@ export class Office {
           byRole.set(key, ag);
         }
       }
-      const mapped = [...byRole.values(), ...extras];
-      return this.officeSnapshot(now, [...initialProjects, general].map((project, slot) => ({
+      const mappedSubs = real
+        .filter((agent) => agent.kind === 'sub' && agent.status !== 'offline')
+        .map((agent) => {
+          const trimmed = trim(agent);
+          return {
+            ...trimmed,
+            roomId: VALEMIND_INTERN_ROOM.id,
+            look: inferLookFromName(trimmed.name, trimmed.look),
+          };
+        });
+      const mapped = [...this.valemindResidents(), ...byRole.values(), ...extras, ...mappedSubs];
+      const valeMindAccount: AccountInfo = {
+        id: 'valemind',
+        short: 'VM',
+        name: 'Vale Mind',
+        color: '#4f7cff',
+        configDir: '',
+        sessions: 0,
+        usageStatus: 'disabled',
+      };
+      return this.officeSnapshot(now, [...initialProjects, VALEMIND_INTERN_ROOM, general].map((project, slot) => ({
         id: project.id, name: project.name, path: project.id, slot,
         seed: hash32(project.id), createdAt: this.deps.startedAt,
-      })), mapped, sessions);
+      })), mapped, sessions, [valeMindAccount]);
     }
     return this.officeSnapshot(now, rooms, agents, sessions);
   }
 
-  private officeSnapshot(now: number, rooms: RoomInfo[], agents: AgentInfo[], sessions: Map<string, number>): OfficeSnapshot {
+  private valemindResidents(): AgentInfo[] {
+    const at = this.deps.startedAt;
+    const residents = this.residentsCache ?? (this.residentsCache = loadValeMindResidents());
+    return residents.map((resident) => {
+      const activity: Activity = {
+        id: `${resident.id}#present`,
+        kind: 'other',
+        icon: resident.icon ?? '💼',
+        text: resident.role,
+        at,
+      };
+      return {
+        id: resident.id,
+        kind: 'main',
+        roomId: resident.roomId,
+        name: resident.name,
+        look: resident.look,
+        role: resident.role,
+        title: resident.title,
+        sessionId: resident.id,
+        account: 'valemind',
+        status: 'idle',
+        activity,
+        recent: [activity],
+        tasks: [],
+        startedAt: at,
+        lastEventAt: at,
+        statusSince: at,
+        stats: zeroStats(),
+        seed: resident.seed ?? hash32(resident.id),
+        resident: true,
+      };
+    });
+  }
+
+  private officeSnapshot(
+    now: number,
+    rooms: RoomInfo[],
+    agents: AgentInfo[],
+    sessions: Map<string, number>,
+    extraAccounts: AccountInfo[] = [],
+  ): OfficeSnapshot {
+    const baseAccounts = this.deps.accounts(sessions);
+    const mergedAccounts = [
+      ...baseAccounts,
+      ...extraAccounts.filter((extra) => !baseAccounts.some((acc) => acc.id === extra.id)),
+      ...(this.demoSnap?.accounts ?? []),
+    ];
     return {
       rev: this.rev,
       serverTime: now,
       rooms,
       agents,
-      accounts: [...this.deps.accounts(sessions), ...(this.demoSnap?.accounts ?? [])],
+      accounts: mergedAccounts,
       meta: {
         demo: this.isDemo(),
         sources: this.deps.sources(),
@@ -907,6 +995,9 @@ export class Office {
   private usedNames(): Set<string> {
     const used = new Set([...this.agents.values()].map((r) => r.info.name));
     for (const a of this.demoSnap?.agents ?? []) used.add(a.name);
+    if (process.env.VALEMIND_OFFICE === '1') {
+      for (const r of this.valemindResidents()) used.add(r.name);
+    }
     return used;
   }
 

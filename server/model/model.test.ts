@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Activity } from '../../shared/types';
-import { NAME_POOL } from '../../shared/names';
+import { inferLookFromName, NAME_POOL } from '../../shared/names';
+import { loadValeMindProjects, saveValeMindProjects, setWorkspaceFileForTest, updateValeMindResident } from '../http/valemind-projects';
 import { setQuiet } from '../log';
 import { tempDir } from '../test/fixtures';
 import { NameStore } from './names';
@@ -92,6 +93,17 @@ function makeOffice() {
 const act = (id: string, at: number, kind: Activity['kind'] = 'read'): Activity => ({ id, at, kind, icon: '📖', text: 'Lendo x' });
 
 describe('Office', () => {
+  let prevValeMindOffice: string | undefined;
+
+  beforeEach(() => {
+    prevValeMindOffice = process.env.VALEMIND_OFFICE;
+    delete process.env.VALEMIND_OFFICE;
+  });
+
+  afterEach(() => {
+    if (prevValeMindOffice === undefined) delete process.env.VALEMIND_OFFICE;
+    else process.env.VALEMIND_OFFICE = prevValeMindOffice;
+  });
   it('avisos com dedupe de 10 s e feed em lote', () => {
     const { office, advance, now } = makeOffice();
     office.addMain({ id: 'acc:1', account: 'acc', sessionId: 's1', cwd: '/p/loja/', role: 'Agente principal', startedAt: now(), status: 'working' });
@@ -370,5 +382,112 @@ describe('Office', () => {
     on.setDemo(true);
     expect(on.commit().snapshot.agents.filter((a) => a.canMessage).every((a) => a.kind === 'main' && a.id.startsWith('demo:'))).toBe(true);
     expect(on.commit().snapshot.agents.some((a) => a.canMessage)).toBe(true);
+  });
+
+  it('VALEMIND_OFFICE=1 inclui Brian Behaga e Fábio TheBIG como residentes na sala Vale Mind', () => {
+    process.env.VALEMIND_OFFICE = '1';
+    const { office } = makeOffice();
+    const snap = office.commit().snapshot;
+    const residents = snap.agents.filter((a) => a.resident);
+    expect(residents.map((a) => ({ id: a.id, name: a.name, role: a.role, roomId: a.roomId }))).toEqual([
+      { id: 'resident:brian', name: 'Brian Behaga', role: 'Gerente de Estratégia', roomId: 'vale-mind' },
+      { id: 'resident:fabio', name: 'Fábio TheBIG', role: 'Gerente de Desenvolvimento', roomId: 'vale-mind' },
+    ]);
+    expect(office.detail('resident:brian')?.agent.name).toBe('Brian Behaga');
+    expect(office.detail('resident:fabio')?.agent.name).toBe('Fábio TheBIG');
+  });
+
+  it('VALEMIND_OFFICE=1 inclui sala estagiarios e coloca subagentes nela', () => {
+    process.env.VALEMIND_OFFICE = '1';
+    const { office, now } = makeOffice();
+    office.addMain({
+      id: 'acc:main',
+      account: 'acc',
+      sessionId: 's-main',
+      cwd: 'C:\\Users\\Pichau\\Desktop\\valemind',
+      role: 'Orquestrador',
+      startedAt: now(),
+      status: 'working',
+    });
+    expect(office.addSub({
+      id: 'acc:sub:1',
+      parentId: 'acc:main',
+      sessionId: 'sub-1',
+      role: 'Estagiário',
+      title: 'Pesquisar logs',
+      background: true,
+      startedAt: now(),
+    })).toBe(true);
+
+    const snap = office.commit().snapshot;
+    expect(snap.rooms.some((r) => r.id === 'estagiarios' && r.name === 'Sala de Estagiários')).toBe(true);
+    const sub = snap.agents.find((a) => a.id === 'acc:sub:1');
+    expect(sub).toMatchObject({ kind: 'sub', roomId: 'estagiarios', role: 'Estagiário' });
+    expect(snap.accounts.some((a) => a.id === 'valemind' && a.short === 'VM')).toBe(true);
+  });
+
+  it('inferLookFromName alinha look com nomes masculinos, femininos e cargos', () => {
+    expect(inferLookFromName('Ana Silva')).toBe('f');
+    expect(inferLookFromName('Beatriz')).toBe('f');
+    expect(inferLookFromName('Brian Behaga')).toBe('m');
+    expect(inferLookFromName('Fábio TheBIG')).toBe('m');
+    expect(inferLookFromName('Desenvolvedora Frontend')).toBe('f');
+    expect(inferLookFromName('Orquestrador geral')).toBe('m');
+    expect(inferLookFromName('Estagiária de QA')).toBe('f');
+    expect(inferLookFromName('Estagiário de Dados')).toBe('m');
+    expect(inferLookFromName('Codex Worker', 'f')).toBe('f');
+  });
+
+  it('edição de residentes atualiza nome, cargo, gênero e sala preservando projetos', () => {
+    process.env.VALEMIND_OFFICE = '1';
+    const tmp = tempDir();
+    try {
+      const wsFile = join(tmp.dir, 'valemind-workspace.json');
+      setWorkspaceFileForTest(wsFile);
+      saveValeMindProjects([
+        { id: 'custom-proj', name: 'Projeto Custom', category: 'lab', context: 'Preservar este projeto', docs: [], agents: [] },
+      ]);
+      const { office } = makeOffice();
+
+      const updatedBrian = updateValeMindResident('resident:brian', {
+        name: 'Ana Paula',
+        role: 'Diretora de Produto',
+        roomId: 'real-mercado',
+      });
+      expect(updatedBrian).toMatchObject({
+        id: 'resident:brian',
+        name: 'Ana Paula',
+        look: 'f',
+        role: 'Diretora de Produto',
+        title: 'Diretora de Produto · Vale Mind',
+        roomId: 'real-mercado',
+      });
+
+      const updatedFabio = updateValeMindResident('resident:fabio', {
+        name: 'Fábio Souza',
+        role: 'Arquiteto Chefe',
+        roomId: 'erp-kellynha',
+      });
+      expect(updatedFabio).toMatchObject({
+        id: 'resident:fabio',
+        name: 'Fábio Souza',
+        look: 'm',
+        role: 'Arquiteto Chefe',
+        title: 'Arquiteto Chefe · Vale Mind',
+        roomId: 'erp-kellynha',
+      });
+
+      expect(loadValeMindProjects().some((p) => p.id === 'custom-proj' && p.context === 'Preservar este projeto')).toBe(true);
+
+      office.reloadValeMindResidents();
+      const snap = office.commit().snapshot;
+      const brian = snap.agents.find((a) => a.id === 'resident:brian');
+      const fabio = snap.agents.find((a) => a.id === 'resident:fabio');
+      expect(brian).toMatchObject({ name: 'Ana Paula', look: 'f', role: 'Diretora de Produto', roomId: 'real-mercado' });
+      expect(fabio).toMatchObject({ name: 'Fábio Souza', look: 'm', role: 'Arquiteto Chefe', roomId: 'erp-kellynha' });
+    } finally {
+      setWorkspaceFileForTest(undefined);
+      tmp.cleanup();
+    }
   });
 });

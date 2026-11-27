@@ -4,6 +4,7 @@
 import type { Activity, AgentInfo, AgentStatus, RoomInfo, ShellJob } from '../../../shared/types';
 import { SPECIAL, type ShellOutcome } from '../../../shared/activity';
 import { hash32 } from '../../../shared/hash';
+import { inferLookFromName } from '../../../shared/names';
 import { TILE } from '../art/api';
 import type { Camera } from './camera';
 import type { Renderer } from './render/renderer';
@@ -109,7 +110,7 @@ export function createDebug(sim: Sim, renderer: Renderer, camera: Camera, onCame
   const makeAgent = (base: Partial<AgentInfo> & Pick<AgentInfo, 'id' | 'name' | 'roomId' | 'kind' | 'account' | 'sessionId'>): AgentInfo => {
     const t = now();
     return {
-      look: seq % 2 ? 'f' : 'm',
+      look: inferLookFromName(base.name, seq % 2 ? 'f' : 'm'),
       role: base.kind === 'main' ? 'Agente principal' : 'Explore',
       status: 'working',
       recent: [],

@@ -50,10 +50,18 @@ export function createRoleBadge(): HTMLElement {
   return h('span', { class: 'ui-role' });
 }
 
-export function updateRoleBadge(badge: HTMLElement, agent: Pick<AgentInfo, 'kind' | 'role' | 'background'>): void {
-  setText(badge, agent.kind === 'main' ? 'Principal' : agent.role || 'Subagente');
+export function updateRoleBadge(badge: HTMLElement, agent: Pick<AgentInfo, 'kind' | 'role' | 'background' | 'resident'>): void {
+  const label = agent.resident ? agent.role || 'Residente' : agent.kind === 'main' ? 'Principal' : agent.role || 'Subagente';
+  setText(badge, label);
   setVariant(badge, 'ui-role--', agent.kind);
-  setTitle(badge, agent.kind === 'main' ? 'Agente principal' : `Subagente: ${agent.role}${agent.background ? ' (em segundo plano)' : ''}`);
+  setTitle(
+    badge,
+    agent.resident
+      ? `Residente: ${agent.role || 'Residente'}`
+      : agent.kind === 'main'
+        ? 'Agente principal'
+        : `Subagente: ${agent.role}${agent.background ? ' (em segundo plano)' : ''}`,
+  );
 }
 
 /** Barra de progresso fina; `value` 0–1. */

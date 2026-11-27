@@ -89,3 +89,162 @@
 .ui-msg .vm-btn-secondary { font: inherit; color: #e4f2ff; background: #183955; border: 1px solid #477898; border-radius: 6px; padding: 4px 8px; cursor: pointer; }
 .ui-msg .vm-att-remove { color: #e4f2ff; border: 1px solid; border-radius: 4px; cursor: pointer; }
 .ui-msg .vm-attachments { max-height: 95px; overflow: auto; }
+
+.vm-quick-prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vm-quick-prompt input {
+  width: clamp(170px, 22vw, 270px);
+  background: #091725;
+  color: #e7f5ff;
+  border: 1px solid #477898;
+  border-radius: 7px;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 13.5px;
+}
+.vm-quick-prompt input::placeholder { color: #8cb0c9; }
+.vm-quick-prompt input:focus { outline: 2px solid #72e5dc; border-color: #72e5dc; }
+.vm-bar button.vm-orch-trigger {
+  background: linear-gradient(135deg, #1b5c6e, #245b94);
+  border-color: #72e5dc;
+  color: #f0ffff;
+  font-weight: 600;
+}
+.vm-bar button.vm-orch-trigger:hover { filter: brightness(1.12); }
+
+.vm-orchestrator-dialog { width: min(780px, calc(100% - 28px)); }
+.vm-orch-header { align-items: flex-start !important; margin-bottom: 10px; }
+.vm-orch-header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.vm-orch-subtitle { margin: 4px 0 0; font-size: 13px; color: #9cc0d9; }
+
+.vm-orch-preview {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #0a1b2d;
+  border: 1px solid #365977;
+}
+.vm-orch-preview__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.vm-orch-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.vm-orch-pill {
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #13314b;
+  border: 1px solid #3f6f93;
+  color: #c7e2f5;
+}
+.vm-orch-pill.is-crit-low { background: #15382a; border-color: #3c9b72; color: #9df0c6; }
+.vm-orch-pill.is-crit-medium { background: #173452; border-color: #4f8ac2; color: #b8dcff; }
+.vm-orch-pill.is-crit-high { background: #472e12; border-color: #d48c32; color: #ffdba8; }
+.vm-orch-pill.is-crit-critical { background: #4a1822; border-color: #e0536b; color: #ffc2cc; font-weight: 600; }
+
+.vm-orch-owner { display: grid; gap: 4px; }
+.vm-orch-owner__line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vm-orch-steps {
+  margin: 2px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  font-size: 13.5px;
+  color: #d5ecff;
+}
+.vm-orch-approval {
+  margin: 2px 0 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #3a2612;
+  border: 1px solid #b5772a;
+  color: #ffe0b2;
+  font-size: 12.5px;
+}
+.vm-orch-engine-details {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #0b1d30;
+  border: 1px solid #2b4a66;
+  display: grid;
+  gap: 10px;
+}
+.vm-orch-engine-details summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: #9de8e0;
+  user-select: none;
+}
+.vm-orch-engine-details[open] summary { margin-bottom: 8px; }
+
+/* Edição de residente na gaveta lateral */
+.vm-resident-form {
+  display: grid;
+  gap: 10px;
+}
+.vm-resident-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px;
+  gap: 8px;
+}
+.vm-resident-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.vm-resident-field > span {
+  font-size: 11.5px;
+  color: var(--ui-muted);
+}
+.vm-resident-input,
+.vm-resident-select {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ui-line-strong);
+  background: rgba(0, 0, 0, 0.32);
+  color: var(--ui-text);
+  font: 12.5px/1.3 var(--font-ui);
+}
+.vm-resident-input:focus,
+.vm-resident-select:focus {
+  outline: none;
+  border-color: rgba(124, 200, 255, 0.65);
+}
+.vm-resident-select option {
+  background: #141821;
+  color: var(--ui-text);
+}
+.vm-resident-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+.vm-resident-actions .ui-btn--primary {
+  height: 28px;
+  padding: 0 12px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.22);
+}
+.vm-resident-status {
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+.vm-resident-status.is-ok {
+  color: var(--st-working);
+}
+.vm-resident-status.is-err {
+  color: var(--lv-crit);
+}

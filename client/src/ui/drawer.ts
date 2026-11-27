@@ -232,6 +232,18 @@ class AgentView {
   private actTime: HTMLElement;
   private actDetails: HTMLDetailsElement;
   private actDetail: HTMLElement;
+  private residentEditSec: ReturnType<typeof section>;
+  private resNameInput: HTMLInputElement;
+  private resRoleInput: HTMLInputElement;
+  private resRoomSelect: HTMLSelectElement;
+  private resLookSelect: HTMLSelectElement;
+  private resIconInput: HTMLInputElement;
+  private resRerollBtn: HTMLButtonElement;
+  private resSaveBtn: HTMLButtonElement;
+  private resStatus: HTMLElement;
+  private editResidentId = '';
+  private resRoomsKey = '';
+  private resSaving = false;
   /** Mandar mensagem ao agente principal pelo Habblaud (plugin habblaud-mensagens). */
   private composer: MessageComposer;
   private msgSec: ReturnType<typeof section>;
@@ -244,6 +256,7 @@ class AgentView {
   private timeline: KeyedList<Activity>;
   private timelineSec: ReturnType<typeof section>;
   private stats: KvList<StatKey>;
+  private statsSec: ReturnType<typeof section>;
   private social: SocialSection;
   private sessionValue: HTMLElement;
   private linesPlus: HTMLElement;
@@ -345,6 +358,53 @@ class AgentView {
     this.actDetail = h('pre', { class: 'ui-mono' });
     this.actDetails = h('details', { class: 'ui-now__details' }, h('summary', { text: 'Detalhes' }), this.actDetail);
     const nowSec = section('Agora', h('div', { class: 'ui-now' }, this.actIcon, h('div', { class: 'ui-now__body' }, this.actText, this.actTime)), this.actDetails);
+    this.resNameInput = h('input', { class: 'vm-resident-input', type: 'text', attrs: { maxlength: 48, placeholder: 'Nome' } });
+    this.resRoleInput = h('input', { class: 'vm-resident-input', type: 'text', attrs: { maxlength: 64, placeholder: 'Cargo' } });
+    this.resRoomSelect = h('select', { class: 'vm-resident-select' });
+    this.resLookSelect = h(
+      'select',
+      { class: 'vm-resident-select' },
+      h('option', { attrs: { value: 'm' }, text: 'Masculino' }),
+      h('option', { attrs: { value: 'f' }, text: 'Feminino' }),
+    );
+    this.resIconInput = h('input', { class: 'vm-resident-input', type: 'text', attrs: { maxlength: 4, placeholder: '💼' } });
+    this.resRerollBtn = h('button', {
+      class: 'ui-btn',
+      type: 'button',
+      text: '🎲 Trocar visual',
+      on: { click: () => void this.saveResident(true) },
+    });
+    this.resSaveBtn = h('button', {
+      class: 'ui-btn ui-btn--primary',
+      type: 'button',
+      text: '💾 Salvar',
+      on: { click: () => void this.saveResident(false) },
+    });
+    this.resStatus = h('p', { class: 'vm-resident-status', hidden: true });
+    const residentForm = h(
+      'form',
+      {
+        class: 'vm-resident-form',
+        on: {
+          submit: (ev) => {
+            ev.preventDefault();
+            void this.saveResident(false);
+          },
+        },
+      },
+      h('label', { class: 'vm-resident-field' }, h('span', { text: 'Nome' }), this.resNameInput),
+      h('label', { class: 'vm-resident-field' }, h('span', { text: 'Cargo' }), this.resRoleInput),
+      h('label', { class: 'vm-resident-field' }, h('span', { text: 'Sala' }), this.resRoomSelect),
+      h(
+        'div',
+        { class: 'vm-resident-row' },
+        h('label', { class: 'vm-resident-field' }, h('span', { text: 'Gênero / Visual' }), this.resLookSelect),
+        h('label', { class: 'vm-resident-field' }, h('span', { text: 'Ícone' }), this.resIconInput),
+      ),
+      h('div', { class: 'vm-resident-actions' }, this.resRerollBtn, this.resSaveBtn),
+      this.resStatus,
+    );
+    this.residentEditSec = section('Editar personagem', residentForm);
     this.composer = new MessageComposer(ctx, 'drawer');
     this.msgSec = section('Adicionar contexto à conversa', this.composer.el);
     this.social = new SocialSection(ctx);
@@ -386,7 +446,7 @@ class AgentView {
       ['duration', 'Duração'],
       ['bg', 'Execução'],
     ]);
-    const statsSec = section('Estatísticas', this.stats.el);
+    this.statsSec = section('Estatísticas', this.stats.el);
     this.codexHint = h('p', { class: 'ui-codex-hint', hidden: true }, ...richText(CODEX_LIVE_HINT));
 
     this.el = h(
@@ -404,12 +464,13 @@ class AgentView {
       this.shellBox,
       this.shellsSec.el,
       nowSec.el,
+      this.residentEditSec.el,
       this.msgSec.el,
       this.social.el,
       this.tasksSec.el,
       this.teamSec.el,
       this.timelineSec.el,
-      statsSec.el,
+      this.statsSec.el,
       this.codexHint,
     );
   }
@@ -421,6 +482,7 @@ class AgentView {
   open(id: string): void {
     if (this.id === id) return;
     this.id = id;
+    this.editResidentId = '';
     this.last = null;
     this.history = [];
     this.timeline.clear();
@@ -522,10 +584,11 @@ class AgentView {
     this.el.classList.toggle('is-gone', !live);
 
     // Status (quem está parado num comando longo aparece como "Esperando o shell", como no escritório).
+    const resident = !!a.resident;
     const wait = live ? shellWaitIn(a, this.ctx.store.snapshot?.agents ?? [], now) : null;
     const status = wait ? 'shell' : a.status;
     updateStatusDot(this.dot, status);
-    setText(this.statusText, statusLabel(status));
+    setText(this.statusText, resident ? 'No escritório' : statusLabel(status));
     // Parado num comando longo: o "desde" é o início do comando (o status do servidor continua 'working').
     const since = wait?.foreground ? wait.since : a.statusSince;
     setText(this.statusSince, relativeTime(since, now));
@@ -534,7 +597,8 @@ class AgentView {
     setAttr(this.followBtn, 'aria-pressed', String(following));
     this.followBtn.classList.toggle('is-on', following);
     this.renderTerminalButton(!!live);
-    setHidden(this.engineBtn, a.kind !== 'main' || this.ctx.store.replaying);
+    setHidden(this.termBtn, resident);
+    setHidden(this.engineBtn, resident || a.kind !== 'main' || this.ctx.store.replaying);
 
     // Alerta.
     const waiting = a.status === 'waiting' && !!live;
@@ -584,8 +648,20 @@ class AgentView {
     setHidden(this.actDetails, !detail);
     setText(this.actDetail, detail);
 
+    // Editar residente: visível apenas para residentes (Fábio e Brian).
+    setHidden(this.residentEditSec.el, !resident);
+    if (resident) {
+      this.syncResidentRooms(a.roomId);
+      if (this.editResidentId !== a.id) {
+        this.editResidentId = a.id;
+        this.syncResidentFields(a);
+      }
+    } else {
+      this.editResidentId = '';
+    }
+
     // Mandar mensagem: só para principais presentes (com o recurso ligado e a página local; sem o plugin, a dica).
-    setHidden(this.msgSec.el, this.composer.render(live, this.id) === 'off');
+    setHidden(this.msgSec.el, resident || this.composer.render(live, this.id) === 'off');
 
     // Vida social (personalidade, carteira, rodas): só de quem está no escritório.
     if (live) this.social.render(a.id, now);
@@ -599,14 +675,15 @@ class AgentView {
     this.tasks.sync(a.tasks);
 
     // Equipe: subagentes (principal) ou responsável (sub).
-    if (a.kind === 'main') {
+    setHidden(this.teamSec.el, resident);
+    if (!resident && a.kind === 'main') {
       const subs = sortByUrgency((this.ctx.store.snapshot?.agents ?? []).filter((s) => s.parentId === a.id));
       setText(this.teamSec.title, 'Subagentes');
       setText(this.teamSec.extra, subs.length ? String(subs.length) : '');
       setText(this.teamEmpty, a.stats.subagents ? `Nenhum ativo agora (${plural(a.stats.subagents, 'disparado', 'disparados')} nesta sessão).` : 'Nenhum subagente disparado ainda.');
       setHidden(this.teamEmpty, subs.length > 0);
       this.team.sync(subs);
-    } else {
+    } else if (!resident) {
       const parent = a.parentId ? this.ctx.agent(a.parentId) : undefined;
       setText(this.teamSec.title, 'Responsável');
       setText(this.teamSec.extra, '');
@@ -620,11 +697,103 @@ class AgentView {
     const items = this.history.slice(-TIMELINE_LIMIT).reverse();
     this.timeline.sync(items);
     setText(this.timelineSec.extra, this.history.length ? String(this.history.length) : '');
+    setHidden(this.timelineSec.el, resident);
 
-    this.renderStats(a, now);
+    setHidden(this.statsSec.el, resident);
+    if (!resident) this.renderStats(a, now);
 
     // Codex: como ter o ao vivo e as aprovações por aqui (o servidor ainda não diz se os hooks dele estão ligados).
-    setHidden(this.codexHint, !codex || a.kind !== 'main' || !live || this.ctx.store.replaying);
+    setHidden(this.codexHint, resident || !codex || a.kind !== 'main' || !live || this.ctx.store.replaying);
+  }
+
+  private syncResidentRooms(fallbackRoomId: string): void {
+    const rooms = this.ctx.store.snapshot?.rooms ?? [];
+    const key = rooms.map((r) => `${r.id}\u0000${r.name}`).join('\u0001');
+    if (key !== this.resRoomsKey) {
+      const prev = this.resRoomSelect.value || fallbackRoomId;
+      this.resRoomsKey = key;
+      const opts = rooms.map((r) => h('option', { attrs: { value: r.id }, text: r.name }));
+      if (fallbackRoomId && !rooms.some((r) => r.id === fallbackRoomId)) {
+        opts.push(h('option', { attrs: { value: fallbackRoomId }, text: fallbackRoomId }));
+      }
+      this.resRoomSelect.replaceChildren(...opts);
+      this.resRoomSelect.value = [...this.resRoomSelect.options].some((o) => o.value === prev) ? prev : fallbackRoomId;
+    }
+  }
+
+  private syncResidentFields(a: AgentInfo): void {
+    this.resNameInput.value = a.name;
+    this.resRoleInput.value = a.role;
+    this.resRoomSelect.value = a.roomId;
+    this.resLookSelect.value = a.look;
+    this.resIconInput.value = a.activity?.icon ?? '';
+    this.setResidentStatus('', 'idle');
+  }
+
+  private setResidentStatus(text: string, kind: 'idle' | 'ok' | 'err'): void {
+    setText(this.resStatus, text);
+    setHidden(this.resStatus, !text);
+    this.resStatus.classList.toggle('is-ok', kind === 'ok');
+    this.resStatus.classList.toggle('is-err', kind === 'err');
+  }
+
+  /** Salva os dados editados do residente (e opcionalmente sorteia um novo `seed` visual). */
+  private async saveResident(rerollSeed: boolean): Promise<void> {
+    const a = this.last;
+    if (!a || !a.resident || this.resSaving) return;
+    const name = this.resNameInput.value.trim() || a.name;
+    const role = this.resRoleInput.value.trim() || a.role;
+    const roomId = this.resRoomSelect.value || a.roomId;
+    const look: 'm' | 'f' = this.resLookSelect.value === 'f' ? 'f' : 'm';
+    const icon = this.resIconInput.value.trim();
+    const seed = rerollSeed ? Math.floor(Math.random() * 0x7fffffff) + 1 : undefined;
+
+    const payload: {
+      id: string;
+      name: string;
+      role: string;
+      roomId: string;
+      look: 'm' | 'f';
+      icon: string;
+      seed?: number;
+    } = { id: a.id, name, role, roomId, look, icon };
+    if (seed !== undefined) payload.seed = seed;
+
+    this.resSaving = true;
+    this.resRerollBtn.disabled = true;
+    this.resSaveBtn.disabled = true;
+    this.setResidentStatus(rerollSeed ? 'Gerando novo visual…' : 'Salvando…', 'idle');
+
+    try {
+      const res = await fetch('/api/valemind/residents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        let msg = `Erro ${res.status}`;
+        try {
+          const errBody = (await res.json()) as { error?: string };
+          if (errBody?.error) msg = errBody.error;
+        } catch {
+          // ignora resposta não JSON
+        }
+        this.setResidentStatus(`Não foi possível salvar: ${msg}`, 'err');
+        return;
+      }
+      this.resNameInput.value = name;
+      this.resRoleInput.value = role;
+      this.resRoomSelect.value = roomId;
+      this.resLookSelect.value = look;
+      this.resIconInput.value = icon;
+      this.setResidentStatus(rerollSeed ? 'Novo visual aplicado!' : 'Alterações salvas!', 'ok');
+    } catch {
+      this.setResidentStatus('Falha de conexão ao salvar.', 'err');
+    } finally {
+      this.resSaving = false;
+      this.resRerollBtn.disabled = false;
+      this.resSaveBtn.disabled = false;
+    }
   }
 
   /** Lista as perguntas pendentes com as opções, só para leitura (sem o pedido no escritório, a resposta é no Claude Code). */

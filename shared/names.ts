@@ -46,3 +46,32 @@ export function pickName(id: string, used: ReadonlySet<string>): PersonName {
     if (!used.has(name)) return { name, look: base.look };
   }
 }
+
+const normalizeToken = (value: string): string =>
+  value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+const F_NAMES = new Set(F.map(normalizeToken));
+const M_NAMES = new Set([...M.map(normalizeToken), 'brian', 'fabio']);
+const FEM_ROLE_WORDS = new Set([
+  'orquestradora', 'executora', 'desenvolvedora', 'arquiteta', 'auditora',
+  'diretora', 'engenheira', 'consultora', 'coordenadora', 'tecnica',
+  'secretaria', 'recepcionista', 'estagiaria',
+]);
+const MASC_ROLE_WORDS = new Set([
+  'orquestrador', 'executor', 'desenvolvedor', 'arquiteto', 'auditor',
+  'diretor', 'analista', 'engenheiro', 'consultor', 'coordenador',
+  'tecnico', 'juridico', 'financeiro', 'estagiario',
+]);
+
+/** Infere a apresentação visual ('f' ou 'm') a partir do primeiro nome ou de palavras-chave do cargo. */
+export function inferLookFromName(name: string, fallback: 'f' | 'm' = 'm'): 'f' | 'm' {
+  const normalized = normalizeToken(name).trim();
+  if (!normalized) return fallback;
+  const words = normalized.split(/[^a-z0-9]+/).filter(Boolean);
+  const first = words[0] ?? '';
+  if (F_NAMES.has(first)) return 'f';
+  if (M_NAMES.has(first)) return 'm';
+  if (words.some((w) => FEM_ROLE_WORDS.has(w))) return 'f';
+  if (words.some((w) => MASC_ROLE_WORDS.has(w))) return 'm';
+  return fallback;
+}

@@ -10,7 +10,7 @@ import { loadConfig, messagesOffReason, terminalOffReason } from './config';
 import { createApiHandler, sendJson } from './http/app';
 import { createRequestGuard } from './http/guard';
 import { dispatchValeMind, getValeMindQuotas } from './http/valemind-dispatch';
-import { handleValeMindProjects } from './http/valemind-projects';
+import { handleValeMindProjects, handleValeMindResidents } from './http/valemind-projects';
 import { ValeMindSource } from './sources/valemind/source';
 import { Hub } from './http/sse';
 import { createStaticHandler } from './http/static';
@@ -239,6 +239,13 @@ server.on('request', (req, res) => {
     }
     if (url.pathname === '/api/valemind/projects' || url.pathname.startsWith('/api/valemind/projects/')) {
       void handleValeMindProjects(req, res, url);
+      return;
+    }
+    if (url.pathname === '/api/valemind/residents' || url.pathname.startsWith('/api/valemind/residents/')) {
+      void handleValeMindResidents(req, res, url, () => {
+        office.reloadValeMindResidents();
+        hub.flush();
+      });
       return;
     }
     if (!api(req, res, url)) fallback(req, res, url);

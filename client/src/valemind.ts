@@ -1,6 +1,7 @@
 import './valemind.css';
 import { initialProjects, type ValeMindProject, type ValeMindProjectCategory } from '../../shared/valemind-projects';
 import { safeLocalStorage } from './ui/prefs';
+import { createOrchestratorPanel } from './valemind-orchestrator';
 import { createTeamsPanel, type TeamConversations } from './valemind-teams';
 
 const storageKey = 'valemind.projects.v1';
@@ -20,11 +21,37 @@ document.body.append(bar);
 const teamsButton = document.createElement('button');
 teamsButton.type = 'button';
 teamsButton.textContent = 'Equipes';
+
+const quickForm = document.createElement('form');
+quickForm.className = 'vm-quick-prompt';
+quickForm.innerHTML = `
+  <input type="text" name="quickTask" maxlength="500"
+    placeholder="Orquestrar tarefa rápida… (Ctrl+K)"
+    aria-label="Prompt rápido para o Bot Orquestrador Geral" />
+  <button type="submit" class="vm-orch-trigger" title="Abrir Bot Orquestrador Geral (Ctrl+K)">⚡ Orquestrar</button>`;
+
 export function connectValeMindTeams(conversations: TeamConversations): void {
   const teams = createTeamsPanel(conversations);
+  const orchestrator = createOrchestratorPanel(conversations);
+
   teamsButton.onclick = () => teams.open();
-  bar.append(teamsButton);
-  document.body.append(teams.panel);
+  quickForm.onsubmit = (event) => {
+    event.preventDefault();
+    const input = quickForm.elements.namedItem('quickTask') as HTMLInputElement;
+    const text = input.value.trim();
+    input.value = '';
+    orchestrator.open(text);
+  };
+
+  window.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      orchestrator.open();
+    }
+  });
+
+  bar.append(teamsButton, quickForm);
+  document.body.append(teams.panel, orchestrator.panel);
 }
 makeBarMovable(bar, bar.querySelector<HTMLElement>('.vm-bar__handle')!);
 

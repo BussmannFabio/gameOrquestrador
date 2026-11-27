@@ -56,8 +56,8 @@ export function updateStatusLine(version: string, s: UpdateStatus | undefined, n
 
 /** Dica do número de versão na barra superior. */
 export function versionChipTitle(version: string, s: UpdateStatus | undefined, now: number): string {
-  if (s?.available && s.latest) return `Nova versão do Habblaud: v${s.latest} (você usa a v${version}). Clique para ver as novidades e como atualizar.`;
-  return `Habblaud v${version}. ${updateStatusLine(version, s, now).text} Clique para ver detalhes.`;
+  if (s?.available && s.latest) return `Nova versão da ValeMind: v${s.latest} (você usa a v${version}). Clique para ver as novidades e como atualizar.`;
+  return `ValeMind v${version}. ${updateStatusLine(version, s, now).text} Clique para ver detalhes.`;
 }
 
 /** Número da versão na barra superior; vira o selo "Nova versão" quando há release mais nova. */
@@ -113,7 +113,7 @@ export class UpdateToaster implements UiComponent {
     } catch {
       // Sem armazenamento: avisa uma vez por página aberta.
     }
-    this.push({ id: `update:${s.latest}`, level: 'success', text: `Nova versão do Habblaud: v${s.latest}. Veja as novidades e como atualizar em Configurações › Sobre.`, at: this.ctx.now() });
+    this.push({ id: `update:${s.latest}`, level: 'success', text: `Nova versão da ValeMind: v${s.latest}. Veja as novidades e como atualizar em Configurações › Sobre.`, at: this.ctx.now() });
   }
 }
 
@@ -155,7 +155,7 @@ export class AboutGroup {
       'div',
       { class: 'ui-set-group ui-about', attrs: { id: 'ui-about' } },
       h('h3', { text: 'Sobre', tabIndex: -1 }),
-      h('div', { class: 'ui-about__head' }, h('span', { class: 'ui-about__name' }, 'Habblaud ', this.name), this.checkBtn),
+      h('div', { class: 'ui-about__head' }, h('span', { class: 'ui-about__name' }, 'ValeMind ', this.name), this.checkBtn),
       this.status,
       this.fresh,
       this.repo,
@@ -201,9 +201,9 @@ export class AboutGroup {
     this.failure = undefined;
     this.render();
     try {
-      if (!(await this.ctx.store.checkUpdates())) this.failure = 'Não deu para falar com o servidor do Habblaud.';
+      if (!(await this.ctx.store.checkUpdates())) this.failure = 'Não deu para falar com o servidor da ValeMind.';
     } catch {
-      this.failure = 'Não deu para falar com o servidor do Habblaud.';
+      this.failure = 'Não deu para falar com o servidor da ValeMind.';
     } finally {
       this.checking = false;
       this.render();

@@ -52,23 +52,23 @@ type Weights<T extends string> = Readonly<Record<T, number>>;
 
 const HAIR_W: Record<'f' | 'm', Weights<HairStyle>> = {
   m: {
-    short: 16, buzz: 9, spiky: 9, side_part: 12, curly: 9, afro: 6, bob: 2, long: 4, ponytail: 3, bun: 4,
-    pigtails: 0.4, mohawk: 4, bald: 5, wavy: 9,
+    short: 24, buzz: 14, spiky: 12, side_part: 18, curly: 12, afro: 8, bob: 0, long: 0, ponytail: 0, bun: 0,
+    pigtails: 0, mohawk: 4, bald: 8, wavy: 0,
   },
   f: {
-    short: 4, buzz: 1.2, spiky: 2, side_part: 4, curly: 9, afro: 7, bob: 13, long: 16, ponytail: 13, bun: 10,
-    pigtails: 6, mohawk: 1, bald: 0.4, wavy: 13,
+    short: 0, buzz: 0, spiky: 0, side_part: 0, curly: 7, afro: 5, bob: 16, long: 22, ponytail: 16, bun: 12,
+    pigtails: 7, mohawk: 0, bald: 0, wavy: 15,
   },
 };
 
 const TOP_W: Record<'f' | 'm', Weights<TopStyle>> = {
-  m: { tshirt: 20, hoodie: 16, shirt_tie: 10, sweater: 13, jacket: 13, blouse: 2, polo: 14 },
-  f: { tshirt: 17, hoodie: 14, shirt_tie: 5, sweater: 14, jacket: 12, blouse: 20, polo: 8 },
+  m: { tshirt: 22, hoodie: 16, shirt_tie: 12, sweater: 14, jacket: 16, blouse: 0, polo: 18 },
+  f: { tshirt: 18, hoodie: 14, shirt_tie: 0, sweater: 16, jacket: 12, blouse: 28, polo: 6 },
 };
 
 const ACC_W: Record<'f' | 'm', Weights<Accessory>> = {
-  m: { none: 40, glasses: 18, sunglasses: 4, headphones: 13, cap: 7, beanie: 6, earrings: 2, bow: 0.3 },
-  f: { none: 36, glasses: 16, sunglasses: 4, headphones: 11, cap: 4, beanie: 5, earrings: 13, bow: 7 },
+  m: { none: 44, glasses: 20, sunglasses: 5, headphones: 15, cap: 9, beanie: 7, earrings: 0, bow: 0 },
+  f: { none: 36, glasses: 16, sunglasses: 4, headphones: 10, cap: 0, beanie: 4, earrings: 18, bow: 12 },
 };
 
 const FACIAL_W: Weights<FacialHair> = { none: 62, stubble: 12, beard: 13, mustache: 7, goatee: 6 };
@@ -108,31 +108,35 @@ export function appearanceFromSeed(seed: number, opts: { look?: 'f' | 'm'; sub?:
   const lookRoll = rnd();
   const look: 'f' | 'm' = opts.look ?? (lookRoll < 0.5 ? 'f' : 'm');
   const skin = pick(SKINS);
-  const fun = rnd() < 0.08;
+  const funRoll = rnd();
+  const fun = look === 'f' ? funRoll < 0.05 : false;
   const hair = fun ? pick(HAIR_FUN) : weightedPair(HAIR_NATURAL);
   let hairStyle = weighted(HAIR_W[look]);
   const eyes = pick(EYES);
   const topStyle = weighted(TOP_W[look]);
 
+  const topColors = look === 'm' ? TOP_COLORS.filter((c) => c !== '#e47aa8') : TOP_COLORS;
+  const shirtColors = look === 'm' ? SHIRT_COLORS.filter((c) => c !== '#f3d6de') : SHIRT_COLORS;
+
   let top: string;
   let topAccent: string;
   switch (topStyle) {
     case 'shirt_tie':
-      top = pick(SHIRT_COLORS);
+      top = pick(shirtColors);
       topAccent = pick(TIE_COLORS);
       break;
     case 'jacket':
       top = pick(JACKET_COLORS);
-      topAccent = rnd() < 0.7 ? pick(LIGHT_ACCENTS) : pick(TOP_COLORS);
+      topAccent = rnd() < 0.7 ? pick(LIGHT_ACCENTS) : pick(topColors);
       break;
     case 'hoodie':
     case 'polo':
-      top = pick(TOP_COLORS);
-      topAccent = rnd() < 0.6 ? pick(LIGHT_ACCENTS) : pick(TOP_COLORS);
+      top = pick(topColors);
+      topAccent = rnd() < 0.6 ? pick(LIGHT_ACCENTS) : pick(topColors);
       break;
     default:
-      top = pick(TOP_COLORS);
-      topAccent = pick(TOP_COLORS);
+      top = pick(topColors);
+      topAccent = pick(topColors);
   }
   if (topAccent === top) topAccent = pick(LIGHT_ACCENTS);
 

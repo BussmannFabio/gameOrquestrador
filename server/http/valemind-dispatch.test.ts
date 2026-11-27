@@ -210,3 +210,42 @@ it('salva projeto customizado com agentes e contratos em JSON versionável e lib
     tmp.cleanup();
   }
 });
+
+it('aceita dispatch do Bot Orquestrador com escopo PC local e pasta customizada', async () => {
+  const tmp = tempDir();
+  const pcFolder = join(tmp.dir, 'pasta-no-pc');
+  await mkdir(pcFolder);
+  let capturedPrompt = '';
+  let capturedWorktree = '';
+  const server = http.createServer((req, res) => void dispatchValeMind(req, res, async (args) => {
+    const pIdx = args.indexOf('--prompt');
+    if (pIdx >= 0) capturedPrompt = args[pIdx + 1] ?? '';
+    const wIdx = args.indexOf('--worktree');
+    if (wIdx >= 0) capturedWorktree = args[wIdx + 1] ?? '';
+    return { ok: true };
+  }));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { port } = server.address() as AddressInfo;
+    const res = await fetch(`http://127.0.0.1:${port}/api/valemind/dispatch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        project: 'vale-mind',
+        scope: 'pc',
+        pcFolder,
+        provider: 'antigravity',
+        model: 'gemini-4-neon-medium',
+        prompt: '[VM:vale-mind:Orquestrador geral] Organizar arquivos na pasta local',
+      }),
+    });
+    expect(res.status).toBe(202);
+    expect(capturedWorktree).toBe(`path:${pcFolder}`);
+    expect(capturedPrompt).toContain('[ESCOPO: PC LOCAL]');
+    expect(capturedPrompt).toContain(pcFolder);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    tmp.cleanup();
+  }
+});

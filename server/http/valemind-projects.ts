@@ -3,17 +3,20 @@ import { mkdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { inferLookFromName } from '../../shared/names';
 import type { DispatchEngineConfig } from '../../shared/valemind-dispatch';
 import {
   initialProjects,
   projectForPath,
   slugifyProjectId,
+  VALEMIND_RESIDENTS,
   type ValeMindAgentSpec,
   type ValeMindProject,
   type ValeMindProjectCategory,
   type ValeMindProjectDoc,
+  type ValeMindResident,
 } from '../../shared/valemind-projects';
-import { readJson, sendJson } from './app';
+import { HttpError, readJson, sendJson } from './app';
 import { isLoopbackHost } from './guard';
 
 let workspaceFileOverride: string | undefined;
@@ -76,20 +79,31 @@ function defaultCustomAgents(): ValeMindAgentSpec[] {
   ];
 }
 
-export function loadValeMindProjects(): ValeMindProject[] {
+interface WorkspaceFilePayload {
+  version?: number;
+  projects?: unknown;
+  residents?: unknown;
+}
+
+function readWorkspaceFile(): WorkspaceFilePayload {
   const file = workspaceFilePath();
-  let saved: ValeMindProject[] = [];
-  if (existsSync(file)) {
-    try {
-      const parsed = JSON.parse(readFileSync(file, 'utf8')) as { projects?: unknown } | unknown[];
-      const rawList = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.projects) ? parsed.projects : [];
-      saved = rawList.filter((item): item is ValeMindProject =>
-        Boolean(item && typeof (item as ValeMindProject).id === 'string' && typeof (item as ValeMindProject).name === 'string'),
-      );
-    } catch {
-      saved = [];
-    }
+  if (!existsSync(file)) return {};
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf8')) as WorkspaceFilePayload | unknown[];
+    if (Array.isArray(parsed)) return { version: 1, projects: parsed };
+    if (parsed && typeof parsed === 'object') return parsed;
+    return {};
+  } catch {
+    return {};
   }
+}
+
+export function loadValeMindProjects(): ValeMindProject[] {
+  const workspace = readWorkspaceFile();
+  const rawList = Array.isArray(workspace.projects) ? workspace.projects : [];
+  const saved = rawList.filter((item): item is ValeMindProject =>
+    Boolean(item && typeof (item as ValeMindProject).id === 'string' && typeof (item as ValeMindProject).name === 'string'),
+  );
 
   const byId = new Map<string, ValeMindProject>();
   for (const init of initialProjects) {
@@ -127,6 +141,7 @@ export function loadValeMindProjects(): ValeMindProject[] {
 export function saveValeMindProjects(list: readonly ValeMindProject[]): void {
   const file = workspaceFilePath();
   mkdirSync(dirname(file), { recursive: true });
+  const existing = readWorkspaceFile();
   const clean = list.map((p) => ({
     id: p.id,
     name: p.name,
@@ -138,7 +153,119 @@ export function saveValeMindProjects(list: readonly ValeMindProject[]): void {
     docs: p.docs ?? [],
     agents: p.agents ?? [],
   }));
-  writeFileSync(file, JSON.stringify({ version: 1, projects: clean }, null, 2) + '\n', 'utf8');
+  const payload: WorkspaceFilePayload = {
+    version: 1,
+    projects: clean,
+    ...(Array.isArray(existing.residents) ? { residents: existing.residents } : {}),
+  };
+  writeFileSync(file, JSON.stringify(payload, null, 2) + '\n', 'utf8');
+}
+
+export function loadValeMindResidents(): ValeMindResident[] {
+  const workspace = readWorkspaceFile();
+  const rawList = Array.isArray(workspace.residents) ? workspace.residents : [];
+  const byId = new Map<string, ValeMindResident>();
+  for (const def of VALEMIND_RESIDENTS) {
+    byId.set(def.id, { ...def });
+  }
+  for (const raw of rawList) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Partial<ValeMindResident>;
+    if (typeof item.id !== 'string' || !item.id.trim()) continue;
+    const id = item.id.trim();
+    const base = byId.get(id);
+    const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : base?.name;
+    const role = typeof item.role === 'string' && item.role.trim() ? item.role.trim() : base?.role;
+    const roomId = typeof item.roomId === 'string' && item.roomId.trim() ? item.roomId.trim() : base?.roomId;
+    if (!name || !role || !roomId) continue;
+    const fallbackLook = base?.look ?? 'm';
+    const look: 'f' | 'm' = item.look === 'f' || item.look === 'm' ? item.look : inferLookFromName(name, fallbackLook);
+    const title = typeof item.title === 'string' && item.title.trim() ? item.title.trim() : base?.title;
+    const icon = typeof item.icon === 'string' && item.icon.trim() ? item.icon.trim() : base?.icon;
+    const seed = typeof item.seed === 'number' && Number.isFinite(item.seed) ? item.seed : base?.seed;
+    byId.set(id, {
+      id,
+      name,
+      look,
+      role,
+      roomId,
+      ...(title ? { title } : {}),
+      ...(icon ? { icon } : {}),
+      ...(seed !== undefined ? { seed } : {}),
+    });
+  }
+  return [...byId.values()];
+}
+
+export function saveValeMindResidents(list: readonly ValeMindResident[]): void {
+  const file = workspaceFilePath();
+  mkdirSync(dirname(file), { recursive: true });
+  const existing = readWorkspaceFile();
+  const clean = list.map((r) => ({
+    id: r.id,
+    name: r.name,
+    look: r.look,
+    role: r.role,
+    roomId: r.roomId,
+    ...(r.title ? { title: r.title } : {}),
+    ...(r.icon ? { icon: r.icon } : {}),
+    ...(typeof r.seed === 'number' && Number.isFinite(r.seed) ? { seed: r.seed } : {}),
+  }));
+  const payload: WorkspaceFilePayload = {
+    version: 1,
+    ...(Array.isArray(existing.projects) ? { projects: existing.projects } : {}),
+    residents: clean,
+  };
+  writeFileSync(file, JSON.stringify(payload, null, 2) + '\n', 'utf8');
+}
+
+export function updateValeMindResident(
+  id: string,
+  patch: Partial<Omit<ValeMindResident, 'id'>>,
+): ValeMindResident | null {
+  const targetId = id.trim();
+  if (!targetId) return null;
+  const list = loadValeMindResidents();
+  const idx = list.findIndex((r) => r.id === targetId);
+  if (idx < 0) return null;
+
+  const current = list[idx];
+  const nextName = typeof patch.name === 'string' && patch.name.trim() ? patch.name.trim() : current.name;
+  const nextRole = typeof patch.role === 'string' && patch.role.trim() ? patch.role.trim() : current.role;
+  const nextRoomId = typeof patch.roomId === 'string' && patch.roomId.trim() ? patch.roomId.trim() : current.roomId;
+
+  let nextLook: 'f' | 'm' = current.look;
+  if (patch.look === 'f' || patch.look === 'm') {
+    nextLook = patch.look;
+  } else if (nextName !== current.name) {
+    nextLook = inferLookFromName(nextName, current.look);
+  }
+
+  let nextTitle = current.title;
+  if (typeof patch.title === 'string') {
+    nextTitle = patch.title.trim() || undefined;
+  } else if (nextRole !== current.role) {
+    const sepIdx = current.title?.indexOf(' · ') ?? -1;
+    const suffix = sepIdx >= 0 && current.title ? current.title.slice(sepIdx) : ' · Vale Mind';
+    nextTitle = `${nextRole}${suffix}`;
+  }
+
+  const nextIcon = typeof patch.icon === 'string' ? (patch.icon.trim() || undefined) : current.icon;
+  const nextSeed = typeof patch.seed === 'number' && Number.isFinite(patch.seed) ? patch.seed : current.seed;
+
+  const updated: ValeMindResident = {
+    id: current.id,
+    name: nextName,
+    look: nextLook,
+    role: nextRole,
+    roomId: nextRoomId,
+    ...(nextTitle ? { title: nextTitle } : {}),
+    ...(nextIcon ? { icon: nextIcon } : {}),
+    ...(nextSeed !== undefined ? { seed: nextSeed } : {}),
+  };
+  list[idx] = updated;
+  saveValeMindResidents(list);
+  return updated;
 }
 
 export function ensureProspectProject(prospectName: string, baseProjectId?: string): ValeMindProject {
@@ -174,6 +301,10 @@ export interface ResolveProjectOptions {
   linkedProject?: string;
   /** Nome de uma nova prospecção/cliente criada na hora pelo modal de tarefa. */
   prospectName?: string;
+  /** Escopo de execução: 'project' (padrão) ou 'pc' para tarefas locais no computador. */
+  scope?: 'project' | 'pc';
+  /** Pasta absoluta opcional no PC quando scope === 'pc'. */
+  pcFolder?: string;
 }
 
 export async function resolveProjectCwd(
@@ -184,6 +315,29 @@ export async function resolveProjectCwd(
   let all = loadValeMindProjects();
   const project = all.find((p) => p.id === projectId);
   if (!project) return { error: 'Projeto não encontrado. Selecione um projeto válido.' };
+
+  // Escopo PC local: executa no diretório informado pelo usuário ou na pasta do perfil (homedir).
+  if (opts.scope === 'pc') {
+    const requestedDir = typeof opts.pcFolder === 'string' ? opts.pcFolder.trim() : '';
+    let pcCwd = homedir();
+    if (requestedDir) {
+      if (!isAbsolute(requestedDir)) {
+        return { error: 'Informe uma pasta local absoluta existente no PC.' };
+      }
+      const pcInfo = await stat(requestedDir).catch(() => null);
+      if (!pcInfo?.isDirectory()) {
+        return { error: 'A pasta informada no PC não foi encontrada ou não é um diretório.' };
+      }
+      pcCwd = requestedDir;
+    }
+    const pcSection = [
+      '',
+      '[ESCOPO: PC LOCAL]',
+      `Execução local no computador (fora de um projeto específico).`,
+      `Diretório de trabalho: ${pcCwd}`,
+    ].join('\n');
+    return { cwd: pcCwd, project, linkSection: pcSection };
+  }
 
   // Se o usuário escolheu "+ Nova prospecção" no modal, cria e vincula automaticamente.
   let targetProject: ValeMindProject = project;
@@ -350,6 +504,58 @@ export async function handleValeMindProjects(req: IncomingMessage, res: ServerRe
     const next = list.filter((p) => p.id !== id);
     saveValeMindProjects(next);
     return sendJson(res, 200, { projects: next });
+  }
+
+  return sendJson(res, 405, { error: 'Método não permitido.' });
+}
+
+export async function handleValeMindResidents(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  onChanged?: () => void,
+) {
+  if (!isLocalRequest(req)) {
+    return sendJson(res, 403, { error: 'Acesso restrito ao escritório local.' });
+  }
+
+  if (req.method === 'GET') {
+    return sendJson(res, 200, { residents: loadValeMindResidents() });
+  }
+
+  if (req.method === 'POST' || req.method === 'PATCH') {
+    let body: Record<string, unknown> | null = null;
+    try {
+      body = (await readJson(req)) as Record<string, unknown> | null;
+    } catch (err) {
+      if (err instanceof HttpError) return sendJson(res, err.status, { error: err.message });
+      return sendJson(res, 400, { error: 'JSON inválido.' });
+    }
+    if (!body || typeof body !== 'object') {
+      return sendJson(res, 400, { error: 'JSON inválido.' });
+    }
+
+    const pathId = url.pathname.startsWith('/api/valemind/residents/')
+      ? decodeURIComponent(url.pathname.slice('/api/valemind/residents/'.length)).trim()
+      : '';
+    const bodyId = typeof body.id === 'string' ? body.id.trim() : '';
+    const id = bodyId || pathId;
+    if (!id) return sendJson(res, 400, { error: 'Informe o id do residente.' });
+
+    const patch: Partial<Omit<ValeMindResident, 'id'>> = {};
+    if (typeof body.name === 'string' && body.name.trim()) patch.name = body.name.trim();
+    if (typeof body.role === 'string' && body.role.trim()) patch.role = body.role.trim();
+    if (typeof body.title === 'string') patch.title = body.title.trim();
+    if (body.look === 'f' || body.look === 'm') patch.look = body.look;
+    if (typeof body.roomId === 'string' && body.roomId.trim()) patch.roomId = body.roomId.trim();
+    if (typeof body.icon === 'string') patch.icon = body.icon.trim();
+    if (typeof body.seed === 'number' && Number.isFinite(body.seed)) patch.seed = body.seed;
+
+    const resident = updateValeMindResident(id, patch);
+    if (!resident) return sendJson(res, 404, { error: 'Residente não encontrado.' });
+
+    onChanged?.();
+    return sendJson(res, 200, { resident, residents: loadValeMindResidents() });
   }
 
   return sendJson(res, 405, { error: 'Método não permitido.' });
