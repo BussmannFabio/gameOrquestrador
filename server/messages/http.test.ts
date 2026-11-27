@@ -2,6 +2,8 @@
 // (terminal + HABBLAUD_MENSAGENS), a trava das rotas (recurso desligado / Host que não é local), os status (400, 404,
 // 405, 409, 429), o fluxo completo página → caixa de entrada do plugin → confirmação → consulta, e o demo.
 import http from 'node:http';
+import { readFile, rm } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { InboxMessage, OfficeSnapshot, OutboxMessage } from '../../shared/types';
@@ -268,4 +270,50 @@ describe('rotas', () => {
     srv = await serveMessages({ enabled: false, demo: true });
     expect((await snapshot(srv)).agents.filter((a) => a.canMessage)).toEqual([]);
   });
+});
+
+it('enfileira contexto e anexos para a mesma sessão local enquanto o turno está em andamento', async () => {
+  let idle = false;
+  const prompts: string[] = [];
+  srv = await serveMessages({ registry: {
+    queuedTimeoutMs: 1,
+    valeMind: {
+      messageRoute: (id) => id === MAIN ? 'direct' : undefined,
+      directTurnReady: () => idle,
+      deliverMessage: async (id, text) => {
+        expect(id).toBe(MAIN);
+        prompts.push(text);
+        return { ok: true };
+      },
+    },
+  } });
+  const bytes = Buffer.alloc(300 * 1024, 42);
+  const response = await post(srv, '/api/messages', {
+    agentId: MAIN, text: '',
+    attachments: [{ name: 'referencia.pdf', type: 'application/pdf', dataBase64: bytes.toString('base64') }],
+  });
+  const first = response.json as OutboxMessage;
+  try {
+    expect(response.status).toBe(201);
+    expect(first).toMatchObject({ agentId: MAIN, status: 'queued', route: 'direct' });
+    const second = await post(srv, '/api/messages', { agentId: MAIN, text: 'Considere o prazo atualizado.' });
+    expect(second.status).toBe(201);
+    await sleep(50);
+    expect(prompts).toHaveLength(0);
+    expect(srv.registry?.get(first.id)?.status).toBe('queued');
+    idle = true;
+    srv.registry?.tick();
+    await Promise.resolve();
+    await Promise.resolve();
+    const attachment = prompts[0]?.split('300.0 KB): ').at(-1);
+    expect(prompts[0]).toContain('[MÍDIAS E DOCUMENTOS ANEXADOS]');
+    expect(await readFile(attachment!)).toEqual(bytes);
+    expect(prompts[1]).toBe('Considere o prazo atualizado.');
+    expect(srv.registry?.get(first.id)?.status).toBe('delivered');
+  } finally {
+    idle = true;
+    srv.registry?.tick();
+    const attachment = prompts[0]?.split('300.0 KB): ').at(-1);
+    if (attachment) await rm(dirname(attachment), { recursive: true, force: true });
+  }
 });

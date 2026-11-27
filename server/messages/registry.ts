@@ -79,6 +79,11 @@ export interface MessageRegistryOptions {
   demoDeliver?: (agentId: string, text: string) => boolean;
   /** Mensagens aos agentes do Codex; ausente = eles não recebem. */
   codex?: CodexDeliveryOptions;
+  valeMind?: {
+    messageRoute(agentId: string): OutboxMessage['route'] | false | undefined;
+    directTurnReady(agentId: string): boolean;
+    deliverMessage(agentId: string, text: string): Promise<CodexQueueResult>;
+  };
   now?: () => number;
   /** Intervalo do relógio interno (start). */
   tickMs?: number;
@@ -147,16 +152,17 @@ const isFinal = (e: Entry) => e.msg.status === 'delivered' || e.msg.status === '
 function unavailableReason(a: AgentInfo, reachable: boolean): string | undefined {
   if (a.kind !== 'main') return 'subagentes não recebem mensagens: mande para o agente principal';
   if (!present(a)) return 'o agente já saiu do escritório';
+  if (!reachable && (a.provider === 'antigravity' || a.provider === 'gemini')) return 'A sessão está disponível para acompanhamento. Abra a conversa no aplicativo de origem para enviar contexto.';
   if (!reachable) return a.provider === 'codex' ? ERR_CODEX_UNAVAILABLE : 'a sessão não está com o plugin habblaud-mensagens conectado (npm run mod:install)';
   return undefined;
 }
 
 /** Corpo de POST /api/messages: `{agentId, text}`. O texto não é alterado (nem aparado). */
-export function parseSend(raw: unknown): { agentId: string; text: string } {
+export function parseSend(raw: unknown, hasAttachments = false): { agentId: string; text: string } {
   const r = rec(raw);
   const agentId = shortStr(r?.agentId, ID_MAX);
   if (!r || !agentId || typeof r.text !== 'string') throw new InvalidRequest('esperado {agentId, text}');
-  if (!r.text.trim()) throw new InvalidRequest('a mensagem está vazia');
+  if (!r.text.trim() && !hasAttachments) throw new InvalidRequest('a mensagem está vazia');
   if (r.text.length > MAX_TEXT) throw new InvalidRequest('a mensagem passa de 20.000 caracteres');
   return { agentId, text: r.text };
 }
@@ -228,12 +234,16 @@ export class MessageRegistry {
   reachable(): Set<string> {
     const out = new Set<string>();
     for (const id of this.seen.keys()) if (this.canMessage(id)) out.add(id);
-    if (this.codexAvailable()) for (const a of this.opts.office.list()) if (a.provider === 'codex' && a.kind === 'main' && present(a)) out.add(a.id);
+    for (const agent of this.opts.office.list()) {
+      if (this.canMessage(agent.id)) out.add(agent.id);
+    }
     return out;
   }
 
   canMessage(agentId: string): boolean {
     const a = this.opts.office.get(agentId);
+    const route = this.opts.valeMind?.messageRoute(agentId);
+    if (route !== undefined) return !!route && present(a) && a.kind === 'main';
     if (a?.provider === 'codex') return this.codexAvailable() && present(a) && a.kind === 'main';
     const at = this.seen.get(agentId);
     if (at === undefined || this.now() - at >= this.presenceMs) return false;
@@ -251,26 +261,35 @@ export class MessageRegistry {
    * o motivo: subagente, saiu/concluiu, sessão sem o plugin ou Codex sem entregador) ou com mensagens demais esperando
    * (too-many). Corpo inválido: lança InvalidRequest.
    */
-  send(raw: unknown): SendResult {
-    const { agentId, text } = parseSend(raw);
+  checkTarget(agentId: string): Exclude<SendResult, { message: OutboxMessage }> | undefined {
     const real = this.opts.office.get(agentId);
-    const demo = real ? undefined : this.opts.demoAgent?.(agentId);
-    const agent = real ?? demo;
+    const agent = real ?? this.opts.demoAgent?.(agentId);
     if (!agent) return { error: 'not-found' };
-    const reason = unavailableReason(agent, real ? this.canMessage(agentId) : demo!.canMessage === true);
+    const reason = unavailableReason(agent, real ? this.canMessage(agentId) : agent.canMessage === true);
     if (reason) return { error: 'unavailable', reason };
     let open = 0;
-    for (const e of this.messages.values()) if (e.msg.agentId === agentId && !isFinal(e)) open++;
+    for (const entry of this.messages.values()) if (entry.msg.agentId === agentId && !isFinal(entry)) open++;
     if (open >= MAX_OPEN) return { error: 'too-many' };
+  }
 
+  send(raw: unknown, attachmentSection = ''): SendResult {
+    const { agentId, text: draft } = parseSend(raw, !!attachmentSection);
+    const text = (draft.trim() ? draft : 'Analise os arquivos anexados.') + attachmentSection;
+    const unavailable = this.checkTarget(agentId);
+    if (unavailable) return unavailable;
+    const real = this.opts.office.get(agentId);
+    const demo = !real;
+    const route = this.opts.valeMind?.messageRoute(agentId) || undefined;
     const now = this.now();
     const id = `m-${now.toString(36)}-${++this.seq}-${randomBytes(9).toString('base64url')}`;
     const entry: Entry = { msg: { id, agentId, status: 'queued', createdAt: now, updatedAt: now }, text, activity: describeMessage(text) };
-    if (demo) entry.demo = true;
+    if (route) entry.msg.route = route;
+    else if (demo) entry.demo = true;
     else if (real?.provider === 'codex') entry.codex = true;
     this.messages.set(id, entry);
     const out = { ...entry.msg };
     if (entry.codex) this.pumpCodex();
+    if (route) this.pumpValeMind();
     return { message: out };
   }
 
@@ -304,7 +323,7 @@ export class MessageRegistry {
     const out: InboxMessage[] = [];
     for (const e of this.messages.values()) {
       if (out.length >= INBOX_BATCH) break;
-      if (e.demo || e.codex || e.msg.agentId !== agent.id || e.msg.status !== 'queued') continue;
+      if (e.demo || e.codex || e.msg.route || e.msg.agentId !== agent.id || e.msg.status !== 'queued') continue;
       this.setStatus(e, 'sent', now);
       e.session = session;
       e.sentAt = now;
@@ -398,9 +417,9 @@ export class MessageRegistry {
         continue;
       }
       if (!present(this.opts.office.get(e.msg.agentId))) this.fail(e, now, ERR_GONE);
-      else if (e.msg.status === 'queued' && now - e.msg.createdAt >= this.queuedTimeoutMs) {
-        this.fail(e, now, !e.codex ? ERR_NOT_FETCHED : this.opts.codex?.run ? ERR_CODEX_SLOW : ERR_CODEX_NOT_FETCHED);
-      } else if (e.msg.status === 'sent' && now - (e.sentAt ?? now) >= this.sentTimeoutMs) {
+      else if (e.msg.status === 'queued' && e.msg.route !== 'direct' && now - e.msg.createdAt >= this.queuedTimeoutMs) {
+        this.fail(e, now, e.msg.route === 'orca' ? 'O Orca não iniciou o envio a tempo.' : !e.codex ? ERR_NOT_FETCHED : this.opts.codex?.run ? ERR_CODEX_SLOW : ERR_CODEX_NOT_FETCHED);
+      } else if (e.msg.status === 'sent' && !e.msg.route && now - (e.sentAt ?? now) >= this.sentTimeoutMs) {
         this.fail(e, now, e.codex ? ERR_CODEX_NOT_CONFIRMED : ERR_NOT_CONFIRMED);
         e.late = true;
       }
@@ -417,6 +436,7 @@ export class MessageRegistry {
       if (!this.opts.codex?.run) this.opts.office.markDirty();
     }
     this.pumpCodex();
+    this.pumpValeMind();
   }
 
   // ---------------------------------------------------------------- internos
@@ -457,6 +477,34 @@ export class MessageRegistry {
         (err: unknown) => this.codexDone(e, { ok: false, error: errMsg(err) }),
       );
     }
+  }
+
+  private pumpValeMind(): void {
+    const source = this.opts.valeMind;
+    if (!source) return;
+    const busy = new Set<string>();
+    for (const entry of this.messages.values()) {
+      if (entry.msg.route && entry.msg.status === 'sent') busy.add(entry.msg.agentId);
+    }
+    const now = this.now();
+    for (const entry of this.messages.values()) {
+      const { agentId, route, status } = entry.msg;
+      if (!route || status !== 'queued' || busy.has(agentId)) continue;
+      if (route === 'direct' && !source.directTurnReady(agentId)) continue;
+      busy.add(agentId);
+      this.setStatus(entry, 'sent', now);
+      source.deliverMessage(agentId, entry.text).then(
+        (result) => this.valeMindDone(entry, result),
+        (error: unknown) => this.valeMindDone(entry, { ok: false, error: errMsg(error) }),
+      );
+    }
+  }
+
+  private valeMindDone(entry: Entry, result: CodexQueueResult): void {
+    if (entry.msg.status !== 'sent') return;
+    if (result.ok) this.finish(entry, 'delivered', this.now());
+    else this.fail(entry, this.now(), truncate(result.error, ERROR_MAX) || ERR_REFUSED);
+    this.pumpValeMind();
   }
 
   /** Fim de um `codex queue` rodado daqui. */

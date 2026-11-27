@@ -83,3 +83,9 @@
 
 .ui-engine-cta{width:100%;justify-content:center;gap:8px;margin-top:6px;border-color:#477898;background:rgba(28,65,96,.35)}
 .ui-engine-cta:hover{background:rgba(36,81,119,.55)}
+
+.ui-msg .vm-dropzone { padding: 6px 8px; margin-top: 5px; }
+.ui-msg .vm-dropzone[hidden], .vm-attachments[hidden] { display: none; }
+.ui-msg .vm-btn-secondary { font: inherit; color: #e4f2ff; background: #183955; border: 1px solid #477898; border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+.ui-msg .vm-att-remove { color: #e4f2ff; border: 1px solid; border-radius: 4px; cursor: pointer; }
+.ui-msg .vm-attachments { max-height: 95px; overflow: auto; }

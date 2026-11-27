@@ -4,17 +4,14 @@ import {
   dispatchModelChoice,
   dispatchModels,
   dispatchProviderLabels,
-  MAX_ATTACHMENT_BYTES,
-  MAX_DISPATCH_ATTACHMENTS,
-  MAX_TOTAL_ATTACHMENT_BYTES,
   supportedDispatchEfforts,
-  type DispatchAttachmentPayload,
   type DispatchEffort,
   type DispatchEngineConfig,
   type DispatchProvider,
   type ProviderQuotaInfo,
 } from '../../shared/valemind-dispatch';
 import { initialProjects, type ValeMindProject } from '../../shared/valemind-projects';
+import { AttachmentPicker, encodeAttachments } from './valemind-attachments';
 import { saveAgentEngine } from './valemind-teams';
 
 export interface OpenDispatchOptions {
@@ -26,34 +23,6 @@ export interface OpenDispatchOptions {
   replaceAgentId?: string;
   onEngineSaved?: (engine: DispatchEngineConfig) => void;
   onDispatched?: (newAgentId?: string) => void;
-}
-
-interface PendingAttachment {
-  id: string;
-  name: string;
-  type: string;
-  size: number;
-  dataBase64: string;
-  previewUrl?: string;
-}
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result ?? '');
-      const comma = result.indexOf(',');
-      resolve(comma >= 0 ? result.slice(comma + 1) : result);
-    };
-    reader.onerror = () => reject(new Error(`Não foi possível ler "${file.name}".`));
-    reader.readAsDataURL(file);
-  });
 }
 
 export function openDispatch(project: string, role: string, context: string, options: OpenDispatchOptions = {}) {
@@ -110,14 +79,7 @@ export function openDispatch(project: string, role: string, context: string, opt
       <label>Tarefa
         <textarea name="task" rows="5" maxlength="12000" placeholder="Descreva a entrega (você também pode colar prints com Ctrl+V aqui)"></textarea>
       </label>
-      <div class="vm-dropzone" data-dropzone>
-        <div class="vm-dropzone__bar">
-          <button type="button" class="vm-btn-secondary" data-pick-files>📎 Anexar imagens ou documentos</button>
-          <span class="vm-dropzone__hint">Arraste arquivos, clique ou cole prints (Ctrl+V) · imagens, PDF, DOCX, CSV, JSON, áudio/vídeo · até 25 MB</span>
-        </div>
-        <input type="file" data-file-input multiple hidden accept="image/*,.pdf,.doc,.docx,.odt,.txt,.md,.csv,.json,.xml,.xls,.xlsx,.ppt,.pptx,.mp3,.wav,.m4a,.mp4,.webm" />
-        <ul class="vm-attachments" data-attachments hidden></ul>
-      </div>
+      <div data-attachment-picker></div>
       <div class="vm-dispatch-footer">
         <button type="submit" data-submit-btn>${mode === 'switch-engine' ? 'Continuar no novo motor' : 'Enviar ao Orca'}</button>
         <button type="button" class="vm-btn-secondary" data-save-only hidden>Salvar motor padrão</button>
@@ -142,15 +104,12 @@ export function openDispatch(project: string, role: string, context: string, opt
   const quotaWarn = panel.querySelector<HTMLElement>('[data-quota-warn]')!;
   const quotaWarnText = panel.querySelector<HTMLElement>('[data-quota-warn-text]')!;
   const quickSwitchBtn = panel.querySelector<HTMLButtonElement>('[data-quick-switch]')!;
-  const dropzone = panel.querySelector<HTMLElement>('[data-dropzone]')!;
-  const fileInput = panel.querySelector<HTMLInputElement>('[data-file-input]')!;
-  const pickFilesBtn = panel.querySelector<HTMLButtonElement>('[data-pick-files]')!;
-  const attachmentsList = panel.querySelector<HTMLUListElement>('[data-attachments]')!;
   const submitBtn = panel.querySelector<HTMLButtonElement>('[data-submit-btn]')!;
   const saveOnlyBtn = panel.querySelector<HTMLButtonElement>('[data-save-only]')!;
   const status = form.querySelector<HTMLElement>('[role=status]')!;
 
-  const pendingAttachments: PendingAttachment[] = [];
+  const picker = new AttachmentPicker(taskInput, (error) => { status.textContent = error; });
+  panel.querySelector('[data-attachment-picker]')!.replaceWith(picker.el);
   let quotas: Partial<Record<DispatchProvider, ProviderQuotaInfo>> = {};
 
   if (!options.roleName) {
@@ -268,113 +227,6 @@ export function openDispatch(project: string, role: string, context: string, opt
     describeSelection();
   }
 
-  function renderAttachments() {
-    attachmentsList.replaceChildren();
-    attachmentsList.hidden = pendingAttachments.length === 0;
-    for (const att of pendingAttachments) {
-      const li = document.createElement('li');
-      li.className = 'vm-att-chip';
-      if (att.previewUrl) {
-        const img = document.createElement('img');
-        img.src = att.previewUrl;
-        img.alt = att.name;
-        img.className = 'vm-att-thumb';
-        li.append(img);
-      }
-      const meta = document.createElement('span');
-      meta.className = 'vm-att-meta';
-      meta.textContent = `${att.name} (${formatSize(att.size)})`;
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'vm-att-remove';
-      remove.textContent = '×';
-      remove.setAttribute('aria-label', `Remover ${att.name}`);
-      remove.onclick = () => {
-        const idx = pendingAttachments.findIndex((item) => item.id === att.id);
-        if (idx >= 0) {
-          if (pendingAttachments[idx].previewUrl) URL.revokeObjectURL(pendingAttachments[idx].previewUrl!);
-          pendingAttachments.splice(idx, 1);
-          renderAttachments();
-        }
-      };
-      li.append(meta, remove);
-      attachmentsList.append(li);
-    }
-  }
-
-  async function addFiles(fileList: FileList | File[]) {
-    const files = Array.from(fileList);
-    if (!files.length) return;
-    let totalBytes = pendingAttachments.reduce((acc, item) => acc + item.size, 0);
-    for (const file of files) {
-      if (pendingAttachments.length >= MAX_DISPATCH_ATTACHMENTS) {
-        status.textContent = `Limite de ${MAX_DISPATCH_ATTACHMENTS} anexos atingido.`;
-        break;
-      }
-      if (file.size === 0) {
-        status.textContent = `Arquivo "${file.name}" está vazio e foi ignorado.`;
-        continue;
-      }
-      if (file.size > MAX_ATTACHMENT_BYTES) {
-        status.textContent = `"${file.name}" excede 15 MB e foi ignorado.`;
-        continue;
-      }
-      if (totalBytes + file.size > MAX_TOTAL_ATTACHMENT_BYTES) {
-        status.textContent = 'Limite total de 25 MB em anexos atingido.';
-        break;
-      }
-      try {
-        const dataBase64 = await readFileAsBase64(file);
-        const name = file.name || `print-${Date.now()}.png`;
-        const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined;
-        pendingAttachments.push({
-          id: crypto.randomUUID(),
-          name,
-          type: file.type,
-          size: file.size,
-          dataBase64,
-          previewUrl,
-        });
-        totalBytes += file.size;
-      } catch (err) {
-        status.textContent = err instanceof Error ? err.message : 'Falha ao ler arquivo.';
-      }
-    }
-    renderAttachments();
-  }
-
-  pickFilesBtn.onclick = () => fileInput.click();
-  fileInput.onchange = () => {
-    if (fileInput.files) void addFiles(fileInput.files);
-    fileInput.value = '';
-  };
-
-  dropzone.addEventListener('dragover', (event) => {
-    event.preventDefault();
-    dropzone.classList.add('is-dragover');
-  });
-  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('is-dragover'));
-  dropzone.addEventListener('drop', (event) => {
-    event.preventDefault();
-    dropzone.classList.remove('is-dragover');
-    if (event.dataTransfer?.files?.length) void addFiles(event.dataTransfer.files);
-  });
-
-  taskInput.addEventListener('paste', (event) => {
-    const items = Array.from(event.clipboardData?.items ?? []);
-    const files: File[] = [];
-    for (const item of items) {
-      if (item.kind === 'file') {
-        const f = item.getAsFile();
-        if (f) files.push(f);
-      }
-    }
-    if (files.length) {
-      void addFiles(files);
-      status.textContent = `${files.length} mídia(s) colada(s) nos anexos.`;
-    }
-  });
-
   provider.onchange = () => populateModels();
   model.onchange = () => {
     populateEfforts();
@@ -426,7 +278,8 @@ export function openDispatch(project: string, role: string, context: string, opt
     event.preventDefault();
     const fields = new FormData(form);
     const task = String(fields.get('task') ?? '').trim();
-    if (!task) {
+    if (submitBtn.disabled) return;
+    if (!task && !picker.selection.length) {
       status.textContent = 'Descreva a tarefa (ou clique em "Salvar motor padrão" para apenas trocar o modelo).';
       return;
     }
@@ -453,17 +306,10 @@ export function openDispatch(project: string, role: string, context: string, opt
     }
 
     submitBtn.disabled = true;
-    status.textContent = pendingAttachments.length
-      ? `Salvando ${pendingAttachments.length} anexo(s) e abrindo sessão no Orca…`
-      : 'Abrindo sessão no Orca…';
-
-    const attachments: DispatchAttachmentPayload[] = pendingAttachments.map((att) => ({
-      name: att.name,
-      type: att.type,
-      dataBase64: att.dataBase64,
-    }));
-
+    const files = picker.selection;
+    status.textContent = files.length ? 'Enviando anexos…' : 'Abrindo sessão…';
     try {
+      const attachments = await encodeAttachments(files);
       const response = await fetch(choice.effort ? '/api/valemind/dispatch/effort' : '/api/valemind/dispatch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -476,7 +322,7 @@ export function openDispatch(project: string, role: string, context: string, opt
           linkedProject,
           prospectName: prospectName || undefined,
           replaceAgentId: options.replaceAgentId,
-          prompt: context + task,
+          prompt: context + (task || 'Analise os arquivos anexados.'),
           attachments: attachments.length ? attachments : undefined,
         }),
       });
@@ -491,20 +337,16 @@ export function openDispatch(project: string, role: string, context: string, opt
         : result.via === 'direct-fallback'
           ? 'Orca fechado: iniciado via CLI direta no escritório (veja o agente na sala).'
           : 'Sessão aberta no Orca e acompanhada no escritório.';
-      status.textContent = pendingAttachments.length
-        ? `Tarefa enviada com ${pendingAttachments.length} anexo(s). ${viaLabel}`
+      status.textContent = files.length
+        ? `Tarefa enviada com ${files.length} anexo(s). ${viaLabel}`
         : `Tarefa enviada. ${viaLabel}`;
       if (mode === 'switch-engine') {
         setTimeout(() => {
           if (panel.open) panel.close();
         }, 900);
       }
-      taskInput.value = '';
-      for (const att of pendingAttachments) {
-        if (att.previewUrl) URL.revokeObjectURL(att.previewUrl);
-      }
-      pendingAttachments.length = 0;
-      renderAttachments();
+      if (taskInput.value.trim() === task) taskInput.value = '';
+      picker.setFiles(picker.selection.filter((file) => !files.includes(file)));
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : 'Falha ao enviar.';
     } finally {
@@ -512,12 +354,7 @@ export function openDispatch(project: string, role: string, context: string, opt
     }
   };
 
-  panel.addEventListener('close', () => {
-    for (const att of pendingAttachments) {
-      if (att.previewUrl) URL.revokeObjectURL(att.previewUrl);
-    }
-    panel.remove();
-  }, { once: true });
+  panel.addEventListener('close', () => panel.remove(), { once: true });
 
   document.body.append(panel);
   panel.showModal();

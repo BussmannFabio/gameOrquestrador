@@ -44,7 +44,8 @@ function canExecute(p: string): boolean {
 export function findCodexBin(env: NodeJS.ProcessEnv, isExecutable: (p: string) => boolean = canExecute): string | undefined {
   const explicit = env.HABBLAUD_CODEX_BIN?.trim();
   if (explicit) return isExecutable(explicit) ? explicit : undefined;
-  const names = process.platform === 'win32' ? ['codex.exe', 'codex'] : ['codex'];
+  const windows = process.platform === 'win32';
+  const names = windows ? ['codex.exe'] : ['codex'];
   for (const entry of (env.PATH ?? env.Path ?? '').split(delimiter)) {
     const dir = entry.trim().replace(/^"(.*)"$/, '$1');
     if (!isAbsolute(dir)) continue;
@@ -53,7 +54,16 @@ export function findCodexBin(env: NodeJS.ProcessEnv, isExecutable: (p: string) =
       if (isExecutable(candidate)) return candidate;
     }
   }
-  if (process.platform === 'win32' && env.LOCALAPPDATA && isAbsolute(env.LOCALAPPDATA)) {
+  if (windows && env.APPDATA && isAbsolute(env.APPDATA)) {
+    const packages = join(env.APPDATA, 'npm', 'node_modules', '@openai');
+    const target = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
+    const platformPackage = 'codex-win32-' + process.arch;
+    for (const root of [join(packages, 'codex', 'node_modules', '@openai'), packages]) {
+      const bin = join(root, platformPackage, 'vendor', target + '-pc-windows-msvc', 'bin', 'codex.exe');
+      if (isExecutable(bin)) return bin;
+    }
+  }
+  if (windows && env.LOCALAPPDATA && isAbsolute(env.LOCALAPPDATA)) {
     const installed = join(env.LOCALAPPDATA, 'Programs', 'OpenAI', 'Codex', 'bin', 'codex.exe');
     if (isExecutable(installed)) return installed;
   }

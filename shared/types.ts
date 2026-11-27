@@ -600,6 +600,7 @@ export interface PermissionDecision {
 export type OutboxStatus = 'queued' | 'sent' | 'delivered' | 'failed';
 
 export interface OutboxMessage {
+  route?: 'orca' | 'direct';
   id: string;
   /** AgentInfo.id do destinatário (sempre um principal). */
   agentId: string;

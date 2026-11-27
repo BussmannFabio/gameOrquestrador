@@ -8,9 +8,12 @@
 //   POST /api/codex/bridge/poll (auxiliar do Codex no host, npm run codex:bridge)
 //                                         {}: 200 {messages: [{id, account, codexHome, thread, text}]} (marca a presença)
 //   POST /api/codex/bridge/ack  (auxiliar) {results: [{id, ok, error?}]}: 200 {ok: true}
+import { rm } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { HttpError, readJson, sendJson } from '../http/app';
-import { InvalidRequest, MAX_OPEN, type MessageRegistry } from './registry';
+import { MAX_ATTACHMENT_REQUEST_BYTES, saveValeMindAttachments } from '../http/valemind-attachments';
+import { InvalidRequest, MAX_OPEN, parseSend, type MessageRegistry } from './registry';
 
 const ITEM = /^\/api\/messages\/([^/]+)$/;
 
@@ -28,7 +31,16 @@ function fail(res: ServerResponse, err: unknown): void {
 
 export function createMessageRoutes(registry: MessageRegistry): (req: IncomingMessage, res: ServerResponse, path: string) => void {
   const send = async (req: IncomingMessage, res: ServerResponse) => {
-    const r = registry.send(await readJson(req));
+    const body = await readJson(req, MAX_ATTACHMENT_REQUEST_BYTES);
+    const attachments = (body as { attachments?: unknown } | null)?.attachments;
+    const message = parseSend(body, Array.isArray(attachments) && attachments.length > 0);
+    const unavailable = registry.checkTarget(message.agentId);
+    const saved = unavailable ? undefined : await saveValeMindAttachments(attachments);
+    if (saved && 'error' in saved) return sendJson(res, 400, { error: saved.error });
+    const r = unavailable ?? registry.send(message, saved?.section);
+    if (!('message' in r) && saved?.paths.length) {
+      await rm(dirname(saved.paths[0]), { recursive: true, force: true }).catch(() => {});
+    }
     if ('message' in r) return sendJson(res, 201, r.message);
     switch (r.error) {
       case 'not-found':

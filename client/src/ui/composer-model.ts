@@ -3,7 +3,7 @@
 // No Codex a mensagem entra na fila da sessão (`codex queue`) e vira prompt quando ela fica ociosa: "Entregue" diz
 // isso; sem quem entregue (no Docker, o auxiliar do host), a dica é a do `npm run codex:bridge`.
 import { MESSAGE_MAX } from '../../../shared/messages';
-import type { AgentInfo, OutboxStatus, Provider } from '../../../shared/types';
+import type { AgentInfo, OutboxMessage, OutboxStatus, Provider } from '../../../shared/types';
 
 /** Dica para quem tem o recurso ligado, mas a sessão do agente não está com o plugin conectado. */
 export const PLUGIN_HINT = 'Para mandar mensagens daqui: npm run mod:install (plugin habblaud-mensagens)';
@@ -31,14 +31,16 @@ export function composerMode(agent: AgentInfo | undefined, env: ComposerEnv): Co
   if (agent?.kind === 'sub') return { kind: 'off', text: 'Subagentes não recebem mensagens: escreva para o agente principal' };
   if (!agent || agent.status === 'offline' || agent.status === 'done') return { kind: 'off', text: 'Sessão encerrada' };
   const codex = agent.provider === 'codex';
-  if (!env.enabled) return { kind: 'off', text: codex ? 'Para responder, use o Codex' : 'Para responder, use o terminal do Claude Code' };
+  const external = agent.provider === 'antigravity' || agent.provider === 'gemini';
+  if (!env.enabled) return { kind: 'off', text: codex ? 'Para responder, use o Codex' : external ? 'Para responder, use o aplicativo de origem da sessão' : 'Para responder, use o terminal do Claude Code' };
   if (!env.local) return { kind: 'off', text: 'Para mandar mensagens por aqui, abra o Habblaud por http://localhost (ou 127.0.0.1)' };
-  if (!agent.canMessage) return { kind: 'hint', text: codex ? CODEX_BRIDGE_HINT : PLUGIN_HINT };
+  if (!agent.canMessage) return { kind: 'hint', text: codex ? CODEX_BRIDGE_HINT : external ? 'Abra a conversa no aplicativo de origem para enviar contexto a esta sessão.' : PLUGIN_HINT };
   return { kind: 'ready' };
 }
 
 /** Dica embaixo da caixa (gaveta): como a mensagem entra na sessão. */
 export function composerTip(provider: Provider = 'claude'): string {
+  if (provider === 'antigravity' || provider === 'gemini') return 'Adicione contexto à conversa. Enter envia e Shift+Enter quebra a linha.';
   return provider === 'codex'
     ? 'Entra na fila da sessão e vira o próximo prompt quando o Codex terminar o que está fazendo. Enter manda; Shift+Enter quebra a linha.'
     : 'Entra na sessão como se você tivesse digitado. Enter manda; Shift+Enter quebra a linha.';
@@ -69,6 +71,7 @@ export interface SendState {
   phase: SendPhase;
   /** Id da mensagem no servidor (depois do 201). */
   id?: string;
+  route?: OutboxMessage['route'];
   error?: string;
   /** Última mudança (epoch ms, relógio da página). */
   at: number;
@@ -89,6 +92,8 @@ export function sendStatusText(s: SendState | undefined, now: number, provider: 
     case 'sending':
       return 'Enviando…';
     case 'queued':
+      if (s.route === 'direct') return 'Na fila desta conversa. O contexto entra após o turno atual.';
+      if (s.route === 'orca') return 'Na fila: enviando ao Orca…';
       return codex ? 'Na fila: entregando ao Codex…' : 'Na fila: esperando a sessão buscar a mensagem…';
     case 'sent':
       return 'Entregando à sessão…';
@@ -96,6 +101,8 @@ export function sendStatusText(s: SendState | undefined, now: number, provider: 
       // Entregue = entrou na sessão ou na fila dela (com o agente ocupado, só entra quando ele terminar o turno). No
       // Codex é sempre a fila: o dono da sessão a consulta a cada ~10 s e só a usa com a sessão ociosa.
       if (now - s.at >= DELIVERED_SHOW_MS) return '';
+      if (s.route === 'orca') return 'Mensagem aceita pelo terminal do Orca.';
+      if (s.route === 'direct') return 'Próximo turno iniciado na mesma conversa.';
       return codex
         ? 'Entregue ✓ na fila da sessão: entra quando o Codex terminar o que está fazendo (até ~10 s)'
         : 'Entregue ✓ (se o agente estiver ocupado, entra quando ele terminar)';

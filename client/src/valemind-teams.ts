@@ -255,13 +255,19 @@ export function buildTeamBrief(projectId: string, roleName: string): string {
   ].filter((line, idx, arr) => line !== '' || idx === arr.length - 2).join('\n');
 }
 
-export function createTeamsPanel() {
+export interface TeamConversations {
+  roles(projectId: string): string[];
+  sessions(projectId: string, roleName: string): { id: string; label: string }[];
+  open(id: string): boolean;
+}
+
+export function createTeamsPanel(conversations: TeamConversations) {
   const panel = document.createElement('dialog');
   panel.className = 'vm-projects';
   panel.setAttribute('aria-labelledby', 'vm-teams-title');
   panel.innerHTML =
     '<header><h1 id="vm-teams-title">Equipes e Motores</h1><form method="dialog"><button>Fechar</button></form></header>' +
-    '<p>Envie tarefas com imagens, prints ou documentos pelo motor escolhido (Codex, Antigravity ou Gemini CLI). Para trabalhos volumosos que gastam muitos tokens, use os agentes <strong>⚡ Econômico</strong> (Gemini 3.8 Flash). Funciona com ou sem Orca aberto.</p>' +
+    '<p>Abra uma conversa ativa para acrescentar contexto ou envie uma nova tarefa com arquivos pelo motor escolhido.</p>' +
     '<p role="status"></p>' +
     '<div data-teams-root></div>';
   const status = panel.querySelector<HTMLElement>('[role=status]')!;
@@ -270,7 +276,12 @@ export function createTeamsPanel() {
   function renderTeams() {
     root.replaceChildren();
     for (const project of workspaceProjects) {
-      const agents = project.agents ?? [];
+      const agents = [...(project.agents ?? [])];
+      for (const name of conversations.roles(project.id)) {
+        if (!agents.some((role) => role.name.toLowerCase() === name.toLowerCase())) {
+          agents.push({ name, description: '', mediaFocus: 'Aceita imagens, prints, PDFs e documentos anexados.' });
+        }
+      }
       if (!agents.length) continue;
 
       const card = document.createElement('section');
@@ -371,8 +382,31 @@ export function createTeamsPanel() {
 
         const actions = document.createElement('div');
         actions.className = 'vm-team-actions';
+        const sessions = conversations.sessions(project.id, role.name);
+        if (sessions.length) {
+          const open = document.createElement('button');
+          open.type = 'button';
+          open.className = 'vm-btn-secondary';
+          open.textContent = 'Abrir conversa';
+          open.setAttribute('aria-label', 'Abrir conversa de ' + role.name);
+          const choice = document.createElement('select');
+          choice.setAttribute('aria-label', 'Sessões de ' + role.name);
+          for (const session of sessions) choice.add(new Option(session.label, session.id));
+          if (sessions.length > 1) actions.append(choice);
+          open.onclick = () => {
+            const id = choice.value;
+            panel.close();
+            if (conversations.open(id)) return;
+            panel.showModal();
+            status.textContent = 'A sessão selecionada encerrou ou saiu do escritório.';
+            renderTeams();
+          };
+          actions.append(open);
+        }
         actions.append(dispatch, switchBtn, copy);
-        row.append(head, desc, mediaNote, actions);
+        row.append(head);
+        if (role.description) row.append(desc);
+        row.append(mediaNote, actions);
         rolesList.append(row);
       }
 
@@ -389,6 +423,5 @@ export function createTeamsPanel() {
     }
   });
 
-  renderTeams();
-  return panel;
+  return { panel, open() { status.textContent = ''; renderTeams(); panel.showModal(); } };
 }

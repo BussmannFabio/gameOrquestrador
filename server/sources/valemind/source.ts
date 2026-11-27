@@ -2,10 +2,12 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, sep } from 'node:path';
 import { promisify } from 'node:util';
 import type { Activity, AccountUsage, AgentStats, Provider, SourceInfo } from '../../../shared/types';
 import type { DispatchEffort, DispatchProvider, ProviderQuotaInfo } from '../../../shared/valemind-dispatch';
+import { THREAD_ID, findCodexBin, type CodexQueueResult } from '../../messages/codex';
+import { orca } from './orca';
 import { teamRole } from '../../../shared/valemind-projects';
 import type { AccountsService } from '../../accounts/service';
 import { log } from '../../log';
@@ -32,6 +34,10 @@ interface TrackedSession {
   transcriptPath: string;
   startedAt: number;
   process?: ChildProcess;
+  terminalHandle?: string;
+  initialPrompt?: string;
+  directInput?: DirectLaunchInput;
+  providerSessionId?: string;
   mode: 'direct' | 'orca' | 'local-brain';
   seq: number;
   lastChunkAt: number;
@@ -159,29 +165,18 @@ export class ValeMindSource implements AgentSource {
           id: '.antigravity',
           provider: 'antigravity',
           short: 'AG',
-          name: 'Antigravity · Gemini',
+          name: 'Antigravity',
           email,
           plan,
           color: '#7c8cff',
-          configDir: 'Antigravity (Gemini Models)',
-        },
-      },
-      {
-        dir: join(this.sessionsDir, 'antigravity-claude'),
-        detected: {
-          id: '.antigravity-3p',
-          provider: 'antigravity',
-          short: 'CL',
-          name: 'Antigravity · Claude/GPT',
-          email,
-          plan,
-          color: '#a78bfa',
-          configDir: 'Antigravity (Claude & GPT Models)',
+          configDir: 'Antigravity (Gemini 4, Claude 5.5, Orchestrator, GPT-OSS)',
         },
       },
     ]);
-    if (entries[0]) this.geminiAccountId = entries[0].id;
-    if (entries[1]) this.claudeAccountId = entries[1].id;
+    if (entries[0]) {
+      this.geminiAccountId = entries[0].id;
+      this.claudeAccountId = entries[0].id;
+    }
   }
 
   sources(): SourceInfo[] {
@@ -304,6 +299,20 @@ export class ValeMindSource implements AgentSource {
 
       const meta = this.inspectBrainHeader(c.tPath, lastConvsMap.get(c.convId));
       if (!meta) continue;
+      const startedAt = meta.startedAt ?? c.birthtimeMs;
+      const matchingLaunches = [...this.sessions.values()].filter((session) =>
+        session.mode === 'orca' && session.provider === 'antigravity' && !session.agyConversationId &&
+        !!session.initialPrompt && session.initialPrompt === meta.firstUserText &&
+        Math.abs(startedAt - session.startedAt) < 60_000,
+      );
+      if (matchingLaunches.length === 1) {
+        const launch = matchingLaunches[0];
+        launch.agyConversationId = c.convId;
+        launch.agyBrainPath = c.tPath;
+        this.convToAgentId.set(c.convId, launch.id);
+        this.pollSingleAgyBrain(launch, c.mtimeMs);
+        continue;
+      }
 
       const isClaudeOrGpt = /^(claude-|gpt-oss)/i.test(meta.model || '');
       const account = isClaudeOrGpt ? this.claudeAccountId : this.geminiAccountId;
@@ -328,6 +337,9 @@ export class ValeMindSource implements AgentSource {
         agyConversationId: c.convId,
         agyBrainPath: c.tPath,
         agyLastStepIndex: -1,
+        directInput: c.tPath.startsWith(join(this.baseHome, '.gemini', 'antigravity-cli', 'brain') + sep) && existsSync(meta.cwd)
+          ? { project: '', provider: 'antigravity', model: meta.model, cwd: meta.cwd, prompt: '' }
+          : undefined,
         stats: { toolCalls: 0, tokensIn: 0, tokensOut: 0, subagents: 0 },
       };
 
@@ -353,7 +365,7 @@ export class ValeMindSource implements AgentSource {
   private inspectBrainHeader(
     tPath: string,
     mappedCwd?: string,
-  ): { cwd: string; role: string; title: string; model: string; startedAt?: number; currentlyWorking: boolean } | null {
+  ): { cwd: string; role: string; title: string; model: string; firstUserText: string; startedAt?: number; currentlyWorking: boolean } | null {
     try {
       const content = readFileSync(tPath, 'utf8');
       const lines = content.split(/\r?\n/).filter(Boolean);
@@ -410,6 +422,7 @@ export class ValeMindSource implements AgentSource {
         cwd: inferredCwd,
         role,
         title: title.slice(0, 140),
+        firstUserText,
         model,
         startedAt,
         currentlyWorking,
@@ -422,14 +435,14 @@ export class ValeMindSource implements AgentSource {
   private extractUserRequestText(raw: string): string {
     const reqMatch = /<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/i.exec(raw);
     const base = (reqMatch ? reqMatch[1] : raw).trim();
-    // Ignora prompts internos de subagentes ou mensagens vazias
-    if (!base) return '';
-    return base.split(/\r?\n/).find((l) => l.trim())?.trim() ?? base.slice(0, 120);
+    return base.replace(/\r\n/g, '\n');
   }
 
   /** Registra na planta do escritório uma sessão lançada via Orca em Antigravity ou Gemini CLI. */
-  trackOrcaSession(input: DirectLaunchInput): string {
+  trackOrcaSession(input: DirectLaunchInput, terminalHandle?: string): string {
     const session = this.registerAgent(input, 'orca');
+    session.terminalHandle = terminalHandle;
+    session.initialPrompt = input.prompt.trim().replace(/\r\n/g, '\n');
     this.writeJsonl(session.transcriptPath, {
       type: 'user',
       timestamp: new Date(session.startedAt).toISOString(),
@@ -449,31 +462,103 @@ export class ValeMindSource implements AgentSource {
   /** Executa a CLI diretamente (agy / codex / gemini) sem depender do Orca aberto e transmite ao vivo no mapa e terminal. */
   launchDirectCli(input: DirectLaunchInput): { id: string; pid?: number } {
     const session = this.registerAgent(input, 'direct');
-    this.writeJsonl(session.transcriptPath, {
-      type: 'user',
-      timestamp: new Date(session.startedAt).toISOString(),
-      message: { role: 'user', content: input.prompt },
-    });
-
-    const { command, args, shell } = this.buildCliCommand(input);
-    const child = spawn(command, args, {
-      cwd: input.cwd,
-      windowsHide: true,
-      shell,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    session.process = child;
-
-    if (input.provider === 'antigravity') {
-      this.attachAgyStreamParser(session, child);
-    } else {
-      this.attachPlainStreamParser(session, child);
-    }
-
+    session.directInput = input;
+    const child = this.startDirectTurn(session, input);
     return { id: session.id, pid: child.pid };
   }
 
-  private attachAgyStreamParser(session: TrackedSession, child: ChildProcess): void {
+  /** undefined = outra fonte; false = há sessão ValeMind, mas ela está apenas em observação. */
+  messageRoute(agentId: string): 'orca' | 'direct' | false | undefined {
+    const session = this.sessions.get(agentId);
+    if (!session) return undefined;
+    if (session.terminalHandle) return 'orca';
+    if (session.directInput && (session.process || session.agyConversationId || session.providerSessionId)) return 'direct';
+    return false;
+  }
+
+  directTurnReady(agentId: string): boolean {
+    const session = this.sessions.get(agentId);
+    return !session?.process && (session?.mode !== 'local-brain' || this.opts.office.get(agentId)?.status === 'idle');
+  }
+
+  async deliverMessage(agentId: string, text: string): Promise<CodexQueueResult> {
+    const session = this.sessions.get(agentId);
+    if (!session) return { ok: false, error: 'Sessão ValeMind indisponível.' };
+    if (session.terminalHandle) {
+      // O mesmo painel precisa continuar conectado e ocupado pelo provedor que o ValeMind iniciou.
+      const [terminals, agents] = await Promise.all([
+        orca(['terminal', 'list', '--worktree', 'path:' + session.cwd]),
+        orca(['agent', 'list']),
+      ]);
+      const terminal = (terminals.data as { terminals?: Array<{ handle: string; connected: boolean; writable: boolean; tabId: string; leafId: string }> })?.terminals
+        ?.find((item) => item.handle === session.terminalHandle && item.connected && item.writable);
+      const paneKey = terminal && terminal.tabId + ':' + terminal.leafId;
+      const agent = (agents.data as { agents?: Array<{ agent: string; paneKey: string; kind: string }> })?.agents
+        ?.find((item) => item.paneKey === paneKey && item.kind === 'terminal' && item.agent === session.provider);
+      if (!terminal || !agent || this.sessions.get(agentId) !== session) {
+        return { ok: false, error: 'O painel original do agente está indisponível no Orca.' };
+      }
+      if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text)) {
+        return { ok: false, error: 'A mensagem contém caracteres de controle incompatíveis com o terminal.' };
+      }
+      const reply = await orca(['terminal', 'send', '--terminal', terminal.handle, '--text=' + text, '--enter']);
+      if (!reply.ok) return { ok: false, error: reply.error?.message ?? 'O Orca recusou a mensagem.' };
+      if (session.provider === 'gemini') {
+        this.writeJsonl(session.transcriptPath, {
+          type: 'user',
+          timestamp: new Date().toISOString(),
+          message: { role: 'user', content: text },
+        });
+      }
+      return { ok: true };
+    }
+    const resume = session.agyConversationId ?? session.providerSessionId;
+    if (!session.directInput || !resume || session.process) return { ok: false, error: 'A sessão não está disponível para continuar.' };
+    const child = this.startDirectTurn(session, { ...session.directInput, prompt: text }, resume);
+    return new Promise((resolve) => {
+      child.once('spawn', () => resolve({ ok: true }));
+      child.once('error', () => resolve({ ok: false, error: 'O motor local não iniciou o próximo turno.' }));
+    });
+  }
+
+  private startDirectTurn(session: TrackedSession, input: DirectLaunchInput, resume?: string): ChildProcess {
+    const { command, args, stdin } = this.buildCliCommand(input, resume, session.mode === 'local-brain');
+    session.finished = false;
+    const turnStartedAt = Date.now();
+    session.lastChunkAt = turnStartedAt;
+    this.opts.office.setStatus(session.id, 'working');
+    this.writeJsonl(session.transcriptPath, {
+      type: 'user',
+      timestamp: new Date(turnStartedAt).toISOString(),
+      message: { role: 'user', content: input.prompt },
+    });
+
+    const child = spawn(command, args, {
+      cwd: input.cwd,
+      windowsHide: true,
+      stdio: [stdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+    });
+    session.process = child;
+    if (stdin) {
+      child.stdin?.on('error', () => {});
+      child.stdin?.end(input.prompt);
+    }
+
+    if (input.provider === 'antigravity') {
+      this.attachAgyStreamParser(session, child, turnStartedAt);
+    } else {
+      this.attachPlainStreamParser(session, child, turnStartedAt);
+    }
+
+    child.once('close', () => {
+      if (session.process === child) session.process = undefined;
+      this.opts.office.markDirty();
+    });
+    this.opts.office.markDirty();
+    return child;
+  }
+
+  private attachAgyStreamParser(session: TrackedSession, child: ChildProcess, turnStartedAt: number): void {
     let lineBuf = '';
     let streamedAnswer = '';
 
@@ -539,7 +624,7 @@ export class ValeMindSource implements AgentSource {
               },
             });
           }
-          const elapsed = Date.now() - session.startedAt;
+          const elapsed = Date.now() - turnStartedAt;
           this.pushActivity(session, {
             id: `${session.id}#done:${++session.seq}`,
             kind: ok ? 'done' : 'error',
@@ -559,8 +644,9 @@ export class ValeMindSource implements AgentSource {
       }
     };
 
-    child.stdout?.on('data', (chunk: Buffer) => {
-      lineBuf += chunk.toString('utf8');
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => {
+      lineBuf += chunk;
       let nl = lineBuf.indexOf('\n');
       while (nl >= 0) {
         const line = lineBuf.slice(0, nl);
@@ -604,7 +690,7 @@ export class ValeMindSource implements AgentSource {
       if (session.finished) return;
       session.finished = true;
       this.pollSingleAgyBrain(session);
-      const elapsed = Date.now() - session.startedAt;
+      const elapsed = Date.now() - turnStartedAt;
       const ok = code === 0 || streamedAnswer.trim().length > 0;
       this.pushActivity(session, {
         id: `${session.id}#done:${++session.seq}`,
@@ -734,7 +820,7 @@ export class ValeMindSource implements AgentSource {
         }
       }
 
-      if (session.mode === 'local-brain' && lastEntry) {
+      if ((session.mode === 'local-brain' || session.mode === 'orca') && !session.process && lastEntry) {
         const now = Date.now();
         const isWorking =
           now - mtimeMs < LOCAL_BRAIN_WORKING_MS &&
@@ -795,7 +881,7 @@ export class ValeMindSource implements AgentSource {
     return { id, kind: 'other', icon: '⚡', text: `Usando ${toolName}`, tool: toolName, at };
   }
 
-  private attachPlainStreamParser(session: TrackedSession, child: ChildProcess): void {
+  private attachPlainStreamParser(session: TrackedSession, child: ChildProcess, turnStartedAt: number): void {
     let stdoutBuf = '';
     let stderrBuf = '';
 
@@ -824,13 +910,28 @@ export class ValeMindSource implements AgentSource {
       });
     };
 
-    child.stdout?.on('data', (chunk: Buffer) => {
-      stdoutBuf += chunk.toString('utf8');
-      if (stdoutBuf.includes('\n') || stdoutBuf.length > 600) {
-        const out = stdoutBuf;
-        stdoutBuf = '';
-        flushOutput(out, false);
+    const consumeEvent = (line: string) => {
+      try {
+        const event = JSON.parse(line);
+        const id = event.thread_id ?? event.session_id;
+        if ((event.type === 'thread.started' || event.type === 'init') && typeof id === 'string' && THREAD_ID.test(id)) {
+          session.providerSessionId = id;
+        } else if (event.type === 'item.completed' && event.item?.type === 'agent_message' && typeof event.item.text === 'string') {
+          flushOutput(event.item.text, false);
+        } else if (event.type === 'message' && event.role === 'assistant' && typeof event.content === 'string') {
+          flushOutput(event.content, false);
+        } else if (event.type === 'error' && typeof event.message === 'string') {
+          flushOutput(event.message, true);
+        }
+      } catch {
+        flushOutput(line, false);
       }
+    };
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => {
+      const lines = (stdoutBuf + chunk).split('\n');
+      stdoutBuf = lines.pop() ?? '';
+      for (const line of lines) if (line.trim()) consumeEvent(line);
     });
 
     child.stderr?.on('data', (chunk: Buffer) => {
@@ -851,10 +952,10 @@ export class ValeMindSource implements AgentSource {
     });
 
     child.on('close', (code) => {
-      if (stdoutBuf.trim()) flushOutput(stdoutBuf, false);
+      if (stdoutBuf.trim()) consumeEvent(stdoutBuf);
       if (stderrBuf.trim()) flushOutput(stderrBuf, true);
       session.finished = true;
-      const elapsed = Date.now() - session.startedAt;
+      const elapsed = Date.now() - turnStartedAt;
       const ok = code === 0;
       this.pushActivity(session, {
         id: `${session.id}#done:${++session.seq}`,
@@ -881,30 +982,41 @@ export class ValeMindSource implements AgentSource {
     }
   }
 
-  private buildCliCommand(input: DirectLaunchInput): { command: string; args: string[]; shell: boolean } {
+  private buildCliCommand(input: DirectLaunchInput, resume?: string, observed = false): { command: string; args: string[]; stdin?: boolean } {
     if (input.provider === 'antigravity') {
       const attachmentsDir = join(this.baseHome, '.habblaud', 'valemind-attachments');
       mkdirSync(attachmentsDir, { recursive: true });
       const args = [
-        '--prompt', input.prompt,
-        '--dangerously-skip-permissions',
+        '--prompt=' + input.prompt,
         '--output-format', 'stream-json',
         '--add-dir', input.cwd,
         '--add-dir', attachmentsDir,
       ];
       if (input.model) args.push('--model', input.model);
       if (input.effort) args.push('--effort', input.effort);
-      return { command: 'agy', args, shell: false };
+      if (!observed) args.push('--dangerously-skip-permissions');
+      if (resume) args.push('--conversation', resume);
+      const agy = join(process.env.LOCALAPPDATA || join(this.baseHome, 'AppData', 'Local'), 'agy', 'bin', 'agy.exe');
+      return { command: process.platform === 'win32' && existsSync(agy) ? agy : 'agy', args };
     }
     if (input.provider === 'gemini') {
-      const args = ['-p', input.prompt];
+      const args = ['--prompt=' + input.prompt, '--output-format', 'stream-json'];
       if (input.model) args.push('-m', input.model);
-      return { command: process.platform === 'win32' ? 'gemini.cmd' : 'gemini', args, shell: process.platform === 'win32' };
+      if (resume) args.push('--resume', resume);
+      const gemini = process.env.APPDATA && join(process.env.APPDATA, 'npm', 'node_modules', '@google', 'gemini-cli', 'dist', 'index.js');
+      return process.platform === 'win32' && gemini && existsSync(gemini)
+        ? { command: process.execPath, args: [gemini, ...args] }
+        : { command: 'gemini', args };
     }
-    const args = ['exec', '--cd', input.cwd];
+    const args = ['exec'];
+    if (resume) args.push('resume');
+    args.push('--json');
+    if (!resume) args.push('--cd', input.cwd);
     if (input.model) args.push('-m', input.model);
-    args.push(input.prompt);
-    return { command: 'codex', args, shell: false };
+    if (input.effort) args.push('-c', 'model_reasoning_effort=' + input.effort);
+    if (resume) args.push(resume);
+    args.push('-');
+    return { command: findCodexBin(process.env) ?? 'codex', args, stdin: true };
   }
 
   private registerAgent(input: DirectLaunchInput, mode: 'direct' | 'orca'): TrackedSession {
@@ -980,7 +1092,7 @@ export class ValeMindSource implements AgentSource {
   private checkOrcaSessions(): void {
     const now = Date.now();
     for (const s of this.sessions.values()) {
-      if (s.mode === 'orca' && now - s.lastChunkAt > ORCA_SESSION_IDLE_MS) {
+      if (s.mode === 'orca' && !s.agyConversationId && now - s.lastChunkAt > ORCA_SESSION_IDLE_MS) {
         const info = this.opts.office.get(s.id);
         if (info?.status === 'working') {
           this.opts.office.setStatus(s.id, 'idle');
@@ -1123,23 +1235,11 @@ export class ValeMindSource implements AgentSource {
         sevenDay: snap.geminiWeekly
           ? { utilization: 100 - snap.geminiWeekly.remainingPct, resetsAt: snap.geminiWeekly.resetsAt }
           : undefined,
-      };
-      this.opts.accounts.setUsage(this.geminiAccountId, geminiUsage);
-    }
-
-    if (snap.claude5h || snap.claudeWeekly) {
-      const claudeUsage: AccountUsage = {
-        source: 'orca',
-        fetchedAt: snap.fetchedAt,
-        noQuota: snap.claude5h?.remainingPct === 0 || snap.claudeWeekly?.remainingPct === 0 ? true : undefined,
-        fiveHour: snap.claude5h
-          ? { utilization: 100 - snap.claude5h.remainingPct, resetsAt: snap.claude5h.resetsAt }
-          : undefined,
-        sevenDay: snap.claudeWeekly
+        sevenDayOpus: snap.claudeWeekly
           ? { utilization: 100 - snap.claudeWeekly.remainingPct, resetsAt: snap.claudeWeekly.resetsAt }
           : undefined,
       };
-      this.opts.accounts.setUsage(this.claudeAccountId, claudeUsage);
+      this.opts.accounts.setUsage(this.geminiAccountId, geminiUsage);
     }
 
     const rem5h = snap.gemini5h?.remainingPct;

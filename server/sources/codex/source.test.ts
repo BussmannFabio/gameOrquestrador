@@ -1,5 +1,5 @@
 // Integração da fonte do Codex: um CODEX_HOME temporário (rollouts e locks sintéticos), o AccountsService e o Office.
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AgentInfo, Notice } from '../../../shared/types';
@@ -171,6 +171,19 @@ describe('fonte do Codex: presença pelos locks', () => {
     ctx.home.lock(C, ctx.now() - 13 * 3600_000);
     ctx.poll();
     expect(ctx.agent(`.codex:${C}`)).toBeUndefined();
+  });
+
+  it('mantém a sessão ativa quando o rollout recebe eventos com o mtime antigo do Windows', () => {
+    const ctx = setup();
+    const old = ctx.now() - 13 * 3600_000;
+    const path = ctx.home.rollout(T, [R.meta(T, { at: old }), R.taskComplete('old', old)], { mtime: old });
+    ctx.home.lock(T, old);
+    ctx.source.boot();
+    expect(ctx.agent()).toBeUndefined();
+    ctx.home.append(path, [R.taskStarted('current', ctx.now()), R.user(T, 'current', 'u', 'Retome', ctx.now())]);
+    utimesSync(path, new Date(old), new Date(old));
+    ctx.poll();
+    expect(ctx.agent()?.status).toBe('working');
   });
 
   it('lock sem rollout (CLI aberta, ainda sem mensagem): fica fora até o projeto aparecer e entra direto na sala dele', () => {

@@ -346,7 +346,7 @@ class AgentView {
     this.actDetails = h('details', { class: 'ui-now__details' }, h('summary', { text: 'Detalhes' }), this.actDetail);
     const nowSec = section('Agora', h('div', { class: 'ui-now' }, this.actIcon, h('div', { class: 'ui-now__body' }, this.actText, this.actTime)), this.actDetails);
     this.composer = new MessageComposer(ctx, 'drawer');
-    this.msgSec = section('Mandar mensagem', this.composer.el);
+    this.msgSec = section('Adicionar contexto à conversa', this.composer.el);
     this.social = new SocialSection(ctx);
     this.perm = new PermissionCard(ctx);
 

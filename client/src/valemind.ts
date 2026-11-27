@@ -1,7 +1,7 @@
 import './valemind.css';
 import { initialProjects, type ValeMindProject, type ValeMindProjectCategory } from '../../shared/valemind-projects';
 import { safeLocalStorage } from './ui/prefs';
-import { createTeamsPanel } from './valemind-teams';
+import { createTeamsPanel, type TeamConversations } from './valemind-teams';
 
 const storageKey = 'valemind.projects.v1';
 const names = { active: 'Ativos', lab: 'Laboratório' };
@@ -16,13 +16,16 @@ bar.innerHTML = `
     <strong>Vale<span>Mind</span></strong>
   </div><button type="button">Projetos</button>`;
 document.body.append(bar);
-const teamsPanel = createTeamsPanel();
+
 const teamsButton = document.createElement('button');
 teamsButton.type = 'button';
 teamsButton.textContent = 'Equipes';
-teamsButton.onclick = () => teamsPanel.showModal();
-bar.append(teamsButton);
-document.body.append(teamsPanel);
+export function connectValeMindTeams(conversations: TeamConversations): void {
+  const teams = createTeamsPanel(conversations);
+  teamsButton.onclick = () => teams.open();
+  bar.append(teamsButton);
+  document.body.append(teams.panel);
+}
 makeBarMovable(bar, bar.querySelector<HTMLElement>('.vm-bar__handle')!);
 
 function makeBarMovable(bar: HTMLElement, handle: HTMLElement) {

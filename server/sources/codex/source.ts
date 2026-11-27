@@ -153,6 +153,11 @@ interface ThreadTracker {
   watcher?: FSWatcher;
 }
 
+function lastRolloutActivity(thread: ThreadTracker): number {
+  // On Windows, an open writer can keep the old filesystem mtime while new events are already readable.
+  return Math.max(thread.lastWriteAt ?? 0, thread.state.lastAt ?? 0);
+}
+
 function str(v: unknown): string | undefined {
   return typeof v === 'string' && v.trim() ? v.trim() : undefined;
 }
@@ -349,7 +354,7 @@ export class CodexSource implements AgentSource, CodexLive {
       }
       for (const [threadId, mtime] of acc.recent) {
         const t = this.threads.get(`${acc.id}:${threadId}`);
-        const last = Math.max(mtime, t?.lastWriteAt ?? 0);
+        const last = Math.max(mtime, t ? lastRolloutActivity(t) : 0);
         if (now - last <= FALLBACK_RECENT_MS) out.set(threadId, 'recent');
       }
     }
@@ -404,7 +409,7 @@ export class CodexSource implements AgentSource, CodexLive {
     // SessionEnd: fecha, a não ser que algo novo tenha acontecido depois.
     if (t.endedAt !== undefined) {
       const lock = t.acc.locks?.get(t.threadId);
-      const newer = (t.lastHookAt ?? 0) > t.endedAt || (t.lastWriteAt ?? 0) > t.endedAt + 1_000 || (lock?.createdAt ?? 0) > t.endedAt;
+      const newer = (t.lastHookAt ?? 0) > t.endedAt || lastRolloutActivity(t) > t.endedAt + 1_000 || (lock?.createdAt ?? 0) > t.endedAt;
       if (newer) delete t.endedAt;
       else if (!lock || now - t.endedAt >= SESSION_END_GRACE_MS) return false;
     }
@@ -412,7 +417,7 @@ export class CodexSource implements AgentSource, CodexLive {
       const lock = t.acc.locks?.get(t.threadId);
       // Lock velho de um crash: o lock é antigo e o rollout está parado há muito tempo (ou nem existe). Um thread
       // antigo retomado agora tem lock novo (o Codex cria o arquivo ao carregar e o apaga ao descarregar).
-      const rolloutIdle = !t.rolloutPath || (t.lastWriteAt !== undefined && now - t.lastWriteAt > STALE_LOCK_MS);
+      const rolloutIdle = !t.rolloutPath || now - lastRolloutActivity(t) > STALE_LOCK_MS;
       if (lock && now - lock.createdAt > STALE_LOCK_MS && rolloutIdle) return false;
     }
     // Sem o projeto (sessão aberta ainda sem prompt, só com o lock) não há sala para o principal: espera o rollout ou um
@@ -679,7 +684,7 @@ export class CodexSource implements AgentSource, CodexLive {
   /** 'working' sem nenhuma notícia por muito tempo (turno morto num crash): vira 'idle'. */
   private quietCheck(t: ThreadTracker, now: number): void {
     if (t.status !== 'working') return;
-    const last = Math.max(t.lastWriteAt ?? 0, t.lastHookAt ?? 0, t.statusAt);
+    const last = Math.max(lastRolloutActivity(t), t.lastHookAt ?? 0, t.statusAt);
     if (now - last > WORKING_QUIET_MS) this.decide(t, 'idle', now, undefined, true);
   }
 

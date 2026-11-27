@@ -105,7 +105,7 @@ export function sendJson(res: ServerResponse, status: number, body: unknown): vo
 }
 
 /** Lê o corpo JSON. Exige `Content-Type: application/json` (barreira contra CSRF; ver http/guard.ts). */
-export function readJson(req: IncomingMessage): Promise<unknown> {
+export function readJson(req: IncomingMessage, maxBytes = MAX_BODY): Promise<unknown> {
   if (!isJsonContentType(req.headers['content-type'])) {
     req.resume();
     return Promise.reject(new HttpError(415, 'envie o corpo como JSON (Content-Type: application/json)'));
@@ -116,11 +116,11 @@ export function readJson(req: IncomingMessage): Promise<unknown> {
     req.on('data', (c: Buffer) => {
       size += c.length;
       // Grande demais: continua drenando (sem guardar) para conseguir responder 413.
-      if (size > MAX_BODY) return void fail(new HttpError(413, 'corpo grande demais'));
+      if (size > maxBytes) return void fail(new HttpError(413, 'corpo grande demais'));
       chunks.push(c);
     });
     req.on('end', () => {
-      if (size > MAX_BODY) return;
+      if (size > maxBytes) return;
       const raw = Buffer.concat(chunks).toString('utf8');
       if (!raw.trim()) return ok({});
       try {

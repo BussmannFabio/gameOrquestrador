@@ -8,6 +8,8 @@ import '@fontsource/pixelify-sans/600.css';
 import '@fontsource/pixelify-sans/700.css';
 import './styles.css';
 
+import { teamRole } from '../../../shared/valemind-projects';
+import { connectValeMindTeams } from '../valemind';
 import type { OfficeStore } from '../net/store';
 import type { Selection, WorldApi } from '../world/api';
 import type { PanelName, UiComponent, UiContext } from './context';
@@ -162,6 +164,27 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi)
   topbar = new TopBar(ctx);
   sidebar = new Sidebar(ctx);
   const terminal = new TerminalPanel(ctx);
+  const activeTeamAgents = () => store.replaying || !store.snapshot?.meta.terminal ? [] :
+    store.snapshot.agents.filter((agent) => agent.kind === 'main' && agent.status !== 'offline' && agent.status !== 'done' &&
+      !store.retiredAgentIds.has(agent.id));
+  connectValeMindTeams({
+    roles(projectId) {
+      return [...new Set(activeTeamAgents().flatMap((agent) => teamRole(projectId, agent.title) ?? []))];
+    },
+    sessions(projectId, roleName) {
+      return activeTeamAgents()
+        .filter((agent) => teamRole(projectId, agent.title)?.toLowerCase() === roleName.toLowerCase())
+        .sort((a, b) => Number(!!b.canMessage) - Number(!!a.canMessage) || b.startedAt - a.startedAt)
+        .map((agent) => ({ id: agent.id, label: agent.name + ' · ' + (agent.model ?? agent.provider ?? 'Claude Code') }));
+    },
+    open(id) {
+      const agent = store.agent(id);
+      if (!agent || store.replaying || agent.status === 'offline' || agent.status === 'done' || store.retiredAgentIds.has(id)) return false;
+      ctx.select({ type: 'agent', id }, { focus: true });
+      terminal.open(id, null);
+      return true;
+    },
+  });
   // Histórico de sessões (terminal): botão no grupo dos painéis da barra superior.
   const history = new HistoryPopover(ctx, terminal);
   topbar.panelGroup.prepend(history.button);
