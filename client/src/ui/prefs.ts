@@ -1,10 +1,12 @@
 // Preferências da interface, persistidas em localStorage ('habblaud:prefs').
 // Puro: o armazenamento é injetado (testável em node).
+import type { AgentInfo } from '../../../shared/types';
 import { DEFAULT_SOUND_SETTINGS, sanitizeSoundSettings, type SoundSettings } from '../audio/scheduler';
 import type { DaylightMode, WorldOptions } from '../world/api';
 import { DEFAULT_WORLD_OPTIONS } from '../world/api';
 
 export const PREFS_KEY = 'habblaud:prefs';
+type RetiredAgent = Pick<AgentInfo, 'id' | 'name' | 'sessionId'>;
 
 export interface UiPrefs {
   showNames: boolean;
@@ -22,6 +24,8 @@ export interface UiPrefs {
   feedOpen: boolean;
   /** Contas ocultas na barra lateral (AccountInfo.id). */
   hiddenAccounts: string[];
+  /** Agentes retirados localmente pelo usuário. */
+  retiredAgents: RetiredAgent[];
 }
 
 export const DEFAULT_PREFS: UiPrefs = {
@@ -35,6 +39,7 @@ export const DEFAULT_PREFS: UiPrefs = {
   sidebarOpen: true,
   feedOpen: true,
   hiddenAccounts: [],
+  retiredAgents: [],
 };
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
@@ -47,6 +52,14 @@ const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean'
 export function sanitizePrefs(raw: unknown): UiPrefs {
   const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const d = DEFAULT_PREFS;
+  const retired = new Map<string, RetiredAgent>();
+  if (Array.isArray(o.retiredAgents)) {
+    for (const item of o.retiredAgents) {
+      if (typeof item?.id === 'string' && item.id && typeof item.name === 'string' && typeof item.sessionId === 'string') {
+        retired.set(item.id, { id: item.id, name: item.name, sessionId: item.sessionId });
+      }
+    }
+  }
   return {
     showNames: bool(o.showNames, d.showNames),
     bubbles: oneOf(o.bubbles, ['all', 'important', 'none'] as const, d.bubbles),
@@ -59,6 +72,7 @@ export function sanitizePrefs(raw: unknown): UiPrefs {
     sidebarOpen: bool(o.sidebarOpen, d.sidebarOpen),
     feedOpen: bool(o.feedOpen, d.feedOpen),
     hiddenAccounts: Array.isArray(o.hiddenAccounts) ? o.hiddenAccounts.filter((x): x is string => typeof x === 'string').slice(0, 20) : [],
+    retiredAgents: [...retired.values()],
   };
 }
 

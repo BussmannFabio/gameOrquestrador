@@ -203,7 +203,11 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore): Worl
     try {
       // No timelapse, os horários do snapshot vão para o relógio do mundo (world/playback.ts).
       if (playback) sim.applySnapshot(rebaseSnapshot(snap, worldNow - snap.serverTime), worldNow);
-      else sim.applySnapshot(snap, Date.now());
+      else {
+        const now = Date.now();
+        for (const id of store.retiredAgentIds) sim.removeAgent(id, now);
+        sim.applySnapshot(snap, now);
+      }
     } catch (err) {
       console.error('[mundo] snapshot inválido ignorado', err);
     }

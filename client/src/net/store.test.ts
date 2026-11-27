@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OfficeSnapshot } from '../../../shared/types';
+import type { AgentInfo, OfficeSnapshot } from '../../../shared/types';
 import { mockOptionsFrom, OfficeStore, pageBuild, reconnectDelay, type EventSourceLike } from './store';
 
 /** EventSource falso: o teste dispara open/error e muda o readyState. */
@@ -172,6 +172,53 @@ const snap = (rev: number, build?: string): OfficeSnapshot => ({
   agents: [],
   accounts: [],
   meta: { demo: false, sources: [], startedAt: 1, version: '0.1.0', build },
+});
+
+describe('agentes retirados', () => {
+  it('filtra o agente ao vivo entre atualizações e preserva as outras sessões', () => {
+    const source = new FakeSource();
+    const store = new OfficeStore({ eventSource: () => source });
+    const removed = { id: 'claude:123', sessionId: 'original' } as AgentInfo;
+    const other = { id: 'codex:456', sessionId: 'codex' } as AgentInfo;
+    const replacement = { ...removed, sessionId: 'nova-sessao' };
+    const notices: string[] = [];
+    store.on('notice', (notice) => notices.push(notice.id));
+    store.setRetiredAgents([removed]);
+    store.connect();
+    source.fire('snapshot', { ...snap(1), agents: [removed, other] });
+    expect(store.snapshot?.agents).toEqual([other]);
+    expect(store.agent(removed.id)).toBeUndefined();
+
+    source.fire('notice', { id: 'oculto', agentId: removed.id });
+    source.fire('notice', { id: 'outro', agentId: other.id });
+    expect(notices).toEqual(['outro']);
+    source.fire('snapshot', { ...snap(2), agents: [removed, other] });
+    expect(store.agent(removed.id)).toBeUndefined();
+
+    source.fire('snapshot', { ...snap(3), agents: [replacement, other] });
+    expect(store.agent(removed.id)).toEqual(replacement);
+    store.setRetiredAgents([replacement]);
+    expect(store.agent(removed.id)).toBeUndefined();
+    store.setRetiredAgents([]);
+    expect(store.agent(removed.id)).toEqual(replacement);
+    store.disconnect();
+  });
+
+  it('mantém o timelapse integral e aplica a retirada ao voltar ao vivo', () => {
+    const source = new FakeSource();
+    const store = new OfficeStore({ eventSource: () => source });
+    const agent = { id: 'agente', sessionId: 'sessao' } as AgentInfo;
+    const live = { ...snap(2), agents: [agent] };
+    store.connect();
+    source.fire('snapshot', live);
+    store.setRetiredAgents([agent]);
+    store.pushReplay({ ...snap(1), agents: [agent] });
+    expect(store.agent(agent.id)).toEqual(agent);
+    expect(store.liveSnapshot?.agents).toEqual([]);
+    store.stopReplay();
+    expect(store.agent(agent.id)).toBeUndefined();
+    store.disconnect();
+  });
 });
 
 describe('detecção de versão nova', () => {

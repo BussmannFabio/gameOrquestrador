@@ -105,6 +105,8 @@ export class OfficeStore {
   /** Timelapse ligado: `snapshot` é o reconstruído; o último ao vivo fica em `live` (com a hora em que chegou). */
   private replay = false;
   private live: { snap: OfficeSnapshot; at: number } | null = null;
+  private retiredSessions = new Map<string, string>();
+  private retiredIds = new Set<string>();
 
   constructor(opts: StoreOptions = {}) {
     this.mock = !!opts.mock;
@@ -157,6 +159,19 @@ export class OfficeStore {
     return this.agentIndex.get(id);
   }
 
+  get retiredAgentIds(): ReadonlySet<string> {
+    return this.retiredIds;
+  }
+
+  setRetiredAgents(agents: readonly Pick<AgentInfo, 'id' | 'sessionId'>[]): void {
+    this.retiredSessions = new Map(agents.map(({ id, sessionId }) => [id, sessionId]));
+    this.syncRetiredIds();
+    if (this.live && !this.replay) {
+      const { snap, at } = this.live;
+      this.setSnapshot(this.visibleSnapshot({ ...snap, serverTime: snap.serverTime + (Date.now() - at) }));
+    }
+  }
+
   room(id: string): RoomInfo | undefined {
     return this.roomIndex.get(id);
   }
@@ -201,15 +216,13 @@ export class OfficeStore {
 
   /** Último snapshot ao vivo (durante o timelapse, `snapshot` é o reconstruído). */
   get liveSnapshot(): OfficeSnapshot | null {
-    return this.replay ? (this.live?.snap ?? null) : this.snapshot;
+    if (!this.replay) return this.snapshot;
+    return this.live ? this.visibleSnapshot(this.live.snap) : null;
   }
 
   /** Publica um snapshot da fonte alternativa; o primeiro liga o modo replay (o ao vivo fica guardado). */
   pushReplay(snap: OfficeSnapshot): void {
-    if (!this.replay) {
-      this.replay = true;
-      this.live = this.snapshot ? { snap: this.snapshot, at: Date.now() } : null;
-    }
+    this.replay = true;
     this.setSnapshot(snap);
   }
 
@@ -218,10 +231,9 @@ export class OfficeStore {
     if (!this.replay) return;
     this.replay = false;
     const live = this.live;
-    this.live = null;
     if (live) {
       // `serverTime` avançado pelo tempo guardado: a UI acerta o relógio pelo snapshot que acabou de chegar.
-      this.setSnapshot({ ...live.snap, serverTime: live.snap.serverTime + (Date.now() - live.at) });
+      this.setSnapshot(this.visibleSnapshot({ ...live.snap, serverTime: live.snap.serverTime + (Date.now() - live.at) }));
     } else {
       this.snapshot = null;
       this.agentIndex = new Map();
@@ -340,11 +352,26 @@ export class OfficeStore {
   }
 
   private applySnapshot(snap: OfficeSnapshot): void {
-    const cur = this.replay ? this.live?.snap : this.snapshot;
+    const cur = this.live?.snap;
     if (cur && snap.rev < cur.rev && snap.meta.startedAt === cur.meta.startedAt) return;
-    if (this.replay) this.live = { snap, at: Date.now() };
-    else this.setSnapshot(snap);
+    this.live = { snap, at: Date.now() };
+    this.syncRetiredIds();
+    if (!this.replay) this.setSnapshot(this.visibleSnapshot(snap));
     this.checkBuild(snap.meta.build);
+  }
+
+  private syncRetiredIds(): void {
+    this.retiredIds = new Set(this.retiredSessions.keys());
+    if (!this.retiredIds.size) return;
+    for (const a of this.live?.snap.agents ?? []) {
+      // No Claude, um novo processo pode reaproveitar o mesmo PID em outra sessão.
+      if (this.retiredSessions.get(a.id) !== a.sessionId) this.retiredIds.delete(a.id);
+    }
+  }
+
+  private visibleSnapshot(snap: OfficeSnapshot): OfficeSnapshot {
+    if (!this.retiredIds.size) return snap;
+    return { ...snap, agents: snap.agents.filter((agent) => !this.retiredIds.has(agent.id)) };
   }
 
   private setSnapshot(snap: OfficeSnapshot): void {
@@ -429,8 +456,12 @@ export class OfficeStore {
     es.addEventListener('notice', (ev) => {
       if (!current()) return;
       const n = this.parse<Notice>(ev, 'aviso');
-      if (n) this.emit('notice', n);
+      if (n) this.applyNotice(n);
     });
+  }
+
+  private applyNotice(n: Notice): void {
+    if (!n.agentId || !this.retiredIds.has(n.agentId)) this.emit('notice', n);
   }
 
   private closeSource(): void {
@@ -473,7 +504,7 @@ export class OfficeStore {
       const r = sim.tick(now);
       if (r.changed) this.applySnapshot(sim.snapshot(now));
       this.applyFeed(r.feed);
-      r.notices.forEach((n) => this.emit('notice', n));
+      r.notices.forEach((n) => this.applyNotice(n));
     }, 250);
   }
 }

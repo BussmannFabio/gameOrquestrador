@@ -41,6 +41,15 @@ describe('preferências', () => {
     savePrefs(st, { ...DEFAULT_PREFS, bubbles: 'none', feedOpen: false });
     expect(loadPrefs(st)).toEqual({ ...DEFAULT_PREFS, bubbles: 'none', feedOpen: false });
   });
+  it('recupera agentes retirados de preferências salvas e ignora registros inválidos', () => {
+    expect(sanitizePrefs({ hiddenAccounts: ['.claude'] }).retiredAgents).toEqual([]);
+    const old = { id: 'agente', name: 'Ana', sessionId: 'antiga' };
+    const current = { ...old, sessionId: 'atual' };
+    const st = memoryStorage();
+    savePrefs(st, { ...DEFAULT_PREFS, retiredAgents: [old, current] });
+    expect(loadPrefs(st).retiredAgents).toEqual([current]);
+    expect(sanitizePrefs({ retiredAgents: [null, { ...current, sessionId: 0 }] }).retiredAgents).toEqual([]);
+  });
   it('não quebra quando o armazenamento lança exceção', () => {
     const broken = {
       getItem: () => {

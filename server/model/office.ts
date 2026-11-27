@@ -838,12 +838,44 @@ export class Office {
     const agents = [...real, ...demoAgents].map(trim);
     if (process.env.VALEMIND_OFFICE === '1') {
       const general = { id: 'geral', name: 'Geral' };
-      const mapped = real.filter(agent => agent.kind === 'main' && agent.status !== 'offline' && agent.status !== 'done').map(agent => {
+      const rawMapped = real.filter(agent => agent.kind === 'main' && agent.status !== 'offline' && agent.status !== 'done').map(agent => {
         const room = rooms.find(item => item.id === agent.roomId);
         const project = room && projectForPath(room.path);
         const role = project && teamRole(project.id, agent.title);
-        return { ...trim(agent), roomId: project?.id ?? general.id, ...(role ? { name: role, role } : {}) };
+        const trimmed = trim(agent);
+        // Se a sessão já está ociosa ('idle'), não deixa balão antigo de "Erro em Bash" travado na mesa.
+        if (trimmed.status === 'idle' && trimmed.activity?.error) {
+          trimmed.activity = {
+            ...trimmed.activity,
+            kind: 'done',
+            icon: '✅',
+            text: 'Aguardando próxima tarefa',
+            error: undefined,
+          };
+        }
+        return { ...trimmed, roomId: project?.id ?? general.id, ...(role ? { name: role, role } : {}) };
       });
+      // Mantém 1 agente ativo/mais recente por função de equipe em cada sala (ao trocar motor, o novo substitui o antigo).
+      const byRole = new Map<string, AgentInfo>();
+      const extras: AgentInfo[] = [];
+      for (const ag of rawMapped) {
+        if (ag.roomId === general.id || ag.role === 'Agente principal') {
+          extras.push(ag);
+          continue;
+        }
+        const key = `${ag.roomId}:${ag.role.toLowerCase()}`;
+        const prev = byRole.get(key);
+        if (!prev) {
+          byRole.set(key, ag);
+          continue;
+        }
+        const prevBusy = prev.status === 'working' || prev.status === 'waiting' || prev.status === 'shell';
+        const curBusy = ag.status === 'working' || ag.status === 'waiting' || ag.status === 'shell';
+        if ((curBusy && !prevBusy) || (curBusy === prevBusy && ag.lastEventAt >= prev.lastEventAt)) {
+          byRole.set(key, ag);
+        }
+      }
+      const mapped = [...byRole.values(), ...extras];
       return this.officeSnapshot(now, [...initialProjects, general].map((project, slot) => ({
         id: project.id, name: project.name, path: project.id, slot,
         seed: hash32(project.id), createdAt: this.deps.startedAt,

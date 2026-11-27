@@ -1,6 +1,6 @@
 // Configurações (popover): opções do escritório, avisos, modo demonstração e Sobre (versão).
 import type { UiComponent, UiContext } from './context';
-import { h, iconButton, setAttr, setHidden, setText } from './dom';
+import { h, iconButton, KeyedList, setAttr, setHidden, setText } from './dom';
 import { ICONS } from './icons';
 import { notificationState, type Notifier } from './notify';
 import type { UiPrefs } from './prefs';
@@ -63,6 +63,8 @@ export class SettingsPopover implements UiComponent {
   private daylight: ReturnType<typeof segmented<UiPrefs['daylight']>>;
   private soundGroup: SoundSettingsGroup;
   private demoGroup: HTMLElement;
+  private retiredGroup: HTMLElement;
+  private retiredList: KeyedList<UiPrefs['retiredAgents'][number]>;
   private about: AboutGroup;
   private demoBusy = false;
   private anchor: HTMLElement | null = null;
@@ -118,11 +120,40 @@ export class SettingsPopover implements UiComponent {
 
     this.about = new AboutGroup(ctx);
 
+    const retiredList = h('ul');
+    this.retiredList = new KeyedList(retiredList, {
+      key: (agent) => agent.id,
+      create: ({ id }) => h(
+        'li',
+        { class: 'ui-set' },
+        h('span', { class: 'ui-set__label' }),
+        h('button', {
+          class: 'ui-btn ui-btn--sm',
+          type: 'button',
+          text: 'Restaurar',
+          on: { click: () => {
+            const agents = ctx.prefs.retiredAgents;
+            const agent = agents.find((entry) => entry.id === id);
+            if (!agent) return;
+            ctx.updatePrefs({ retiredAgents: agents.filter((entry) => entry.id !== id) });
+            ctx.announce(`Remoção de ${agent.name} desfeita.`);
+            this.el.focus({ preventScroll: true });
+          } },
+        }),
+      ),
+      update: (row, agent) => {
+        setText(row.firstElementChild!, agent.name);
+        setAttr(row.lastElementChild!, 'aria-label', `Restaurar ${agent.name}`);
+      },
+    });
+    this.retiredGroup = h('div', { class: 'ui-set-group', hidden: true }, h('h3', { text: 'Agentes retirados' }), retiredList);
+
     const close = iconButton(ICONS.close, 'Fechar configurações', () => this.hide(), 'ui-icon-btn--sm');
     this.el = h(
       'div',
       { class: 'ui-popover ui-settings', role: 'dialog', tabIndex: -1, attrs: { 'aria-label': 'Configurações', id: 'ui-settings', popover: 'auto' } },
       h('div', { class: 'ui-popover__head' }, h('h2', { text: 'Configurações' }), close),
+      this.retiredGroup,
       h(
         'div',
         { class: 'ui-set-group' },
@@ -202,6 +233,8 @@ export class SettingsPopover implements UiComponent {
     this.daylight.set(p.daylight);
     this.soundGroup.render();
     setHidden(this.demoGroup, this.ctx.store.mock);
+    setHidden(this.retiredGroup, p.retiredAgents.length === 0);
+    this.retiredList.sync(p.retiredAgents);
     this.about.render();
 
     const notif = this.switches.get('browserNotifications')!;

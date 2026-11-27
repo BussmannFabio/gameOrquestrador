@@ -68,6 +68,10 @@ export class Toasts implements UiComponent {
   /** Alertas somem quando o agente deixa de esperar (ou sai do escritório). */
   render(): void {
     for (const t of [...this.toasts]) {
+      if (t.notice.agentId && this.ctx.store.retiredAgentIds.has(t.notice.agentId)) {
+        this.dismiss(t);
+        continue;
+      }
       if (t.notice.level !== 'alert' || !t.notice.agentId) continue;
       const a = this.ctx.agent(t.notice.agentId);
       if (!a || a.status !== 'waiting') this.dismiss(t);

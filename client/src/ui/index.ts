@@ -49,6 +49,7 @@ function isTypingTarget(t: EventTarget | null): boolean {
 export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi): void {
   const storage = safeLocalStorage();
   let prefs: UiPrefs = loadPrefs(storage);
+  store.setRetiredAgents(prefs.retiredAgents);
   let selection: Selection = world.getSelection();
   let skew = 0;
   const narrowMq = typeof matchMedia === 'function' ? matchMedia(NARROW_QUERY) : null;
@@ -79,14 +80,26 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi)
     updatePrefs(patch) {
       prefs = { ...prefs, ...patch };
       savePrefs(storage, prefs);
+      if (patch.retiredAgents) store.setRetiredAgents(patch.retiredAgents);
       world.setOptions(worldOptionsFrom(prefs));
       invalidate();
     },
     now: () => Date.now() + skew,
     account: (id) => store.snapshot?.accounts.find((a) => a.id === id),
     agent: (id) => store.agent(id),
+    retireAgent(id) {
+      const agent = store.agent(id);
+      if (!agent || store.replaying) return;
+      if (terminal.agentId === id) terminal.close();
+      if (selection?.type === 'agent' && selection.id === id) ctx.select(null);
+      const { name, sessionId } = agent;
+      ctx.updatePrefs({ retiredAgents: [...prefs.retiredAgents.filter((entry) => entry.id !== id), { id, name, sessionId }] });
+      ctx.announce(`${name} saiu da visualização do escritório. Restaure em Configurações.`);
+      topbar.settingsBtn.focus({ preventScroll: true });
+    },
     selection: () => selection,
     select(sel, opts) {
+      if (sel?.type === 'agent' && !store.replaying && store.retiredAgentIds.has(sel.id)) return;
       if (sel && opts?.focus) area.setIntent(sel);
       else area.clearIntent();
       // A gaveta passa a contar na área livre ANTES do foco: o mundo centraliza já na parte visível.

@@ -96,9 +96,9 @@ export class FeedPanel implements UiComponent {
     const paused = this.hovering || this.scrolledUp;
     if (this.pending.length && (!paused || !open)) this.flush();
 
-    // Filtro por conta da barra lateral: também vale para o feed.
+    // O feed respeita o filtro por conta e os agentes retirados do escritório.
     const hidden = this.ctx.prefs.hiddenAccounts;
-    const filtering = hidden.length > 0;
+    const filtering = hidden.length > 0 || this.ctx.store.retiredAgentIds.size > 0;
     const visible = filtering ? this.items.filter((f) => this.visible(f)) : this.items;
     const pending = filtering ? this.pending.filter((f) => this.visible(f)) : this.pending;
     setHidden(this.newPill, !(paused && pending.length > 0 && open));
@@ -107,10 +107,10 @@ export class FeedPanel implements UiComponent {
     setHidden(this.empty, visible.length > 0 || officeIsEmpty(this.ctx));
     setText(
       this.empty,
-      filtering && this.items.length > 0 ? 'Nenhum evento das contas selecionadas.' : 'Os eventos dos agentes aparecem aqui assim que acontecem.',
+      filtering && this.items.length > 0 ? 'Nenhum evento dos agentes visíveis.' : 'Os eventos dos agentes aparecem aqui assim que acontecem.',
     );
-    setHidden(this.filterNote, !filtering);
-    if (filtering) {
+    setHidden(this.filterNote, hidden.length === 0);
+    if (hidden.length) {
       const names = hidden.map((id) => this.ctx.account(id)?.name ?? id);
       setText(this.filterNote, 'filtrado');
       setTitle(this.filterNote, `Sem ${names.join(', ')} (filtro da barra lateral)`);
@@ -134,6 +134,7 @@ export class FeedPanel implements UiComponent {
   }
 
   private visible(f: FeedItem): boolean {
+    if (this.ctx.store.retiredAgentIds.has(f.agentId)) return false;
     const acc = this.accountOf(f);
     return !acc || !this.ctx.prefs.hiddenAccounts.includes(acc);
   }
@@ -143,7 +144,7 @@ export class FeedPanel implements UiComponent {
     for (const f of this.pending) if (!known.has(f.id)) this.items.push(f);
     this.pending = [];
     this.items = this.items.slice(-VISIBLE);
-    this.rows.sync(this.ctx.prefs.hiddenAccounts.length ? this.items.filter((f) => this.visible(f)) : this.items);
+    this.rows.sync(this.items.filter((f) => this.visible(f)));
     const scroller = this.list.parentElement!;
     requestAnimationFrame(() => {
       scroller.scrollTop = scroller.scrollHeight;

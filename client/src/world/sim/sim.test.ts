@@ -89,6 +89,24 @@ function newSim(): Sim {
 }
 
 describe('simulação do escritório', () => {
+  it('a retirada manual libera as reservas e preserva os demais personagens', () => {
+    const sim = newSim();
+    const rooms = [room('/a', 0)];
+    const ana = agent('ana', '/a', 'working');
+    const bia = agent('bia', '/a', 'working');
+    sim.applySnapshot(snap(rooms, [ana, bia]), T0);
+    expect(sim.spots.reservedBy(ana.id).length).toBeGreaterThan(0);
+
+    sim.removeAgent(ana.id, T0 + 100);
+    sim.applySnapshot(snap(rooms, [bia], 2), T0 + 100);
+    expect(sim.chars.has(ana.id)).toBe(false);
+    expect(sim.spots.reservedBy(ana.id)).toEqual([]);
+    expect(sim.chars.has(bia.id)).toBe(true);
+
+    sim.applySnapshot(snap(rooms, [ana, bia], 3), T0 + 200);
+    expect(sim.chars.has(ana.id)).toBe(true);
+  });
+
   it('carga inicial: quem trabalha já está sentado digitando, sala acesa', () => {
     const sim = newSim();
     const clock = { now: T0 };

@@ -1,10 +1,15 @@
 // Gaveta de detalhes (direita): agente ou sala selecionados. Agente do Codex: selo "Codex", textos dele (onde
 // responder, o terminal, a aprovação no lugar do modo de permissão, sem custo) e a dica dos hooks do Codex.
+import { defaultEngineForProvider, type DispatchProvider } from '../../../shared/valemind-dispatch';
+import { projectForPath, teamRole } from '../../../shared/valemind-projects';
 import type { Activity, AgentInfo, FeedItem, RoomInfo, ShellJob, TaskItem } from '../../../shared/types';
+import { openDispatch } from '../valemind-dispatch';
+import { buildTeamBrief } from '../valemind-teams';
 import { roomTheme } from '../art';
 import { createAvatarPlaceholder, updateAvatar } from './avatar';
 import { MessageComposer } from './composer';
 import type { UiComponent, UiContext } from './context';
+import { AgentDeliveries } from './deliveries';
 import { copyText, h, iconButton, KeyedList, setAttr, setHidden, setStyleVar, setText, setTitle, setVariant } from './dom';
 import {
   formatClock,
@@ -178,6 +183,7 @@ function updateShellItem(li: HTMLElement, j: ShellJob, now: number): void {
 
 class AgentView {
   readonly el: HTMLElement;
+  readonly deliveries: AgentDeliveries;
   private id = '';
   private last: AgentInfo | null = null;
   private history: Activity[] = [];
@@ -202,6 +208,7 @@ class AgentView {
   private followBtn: HTMLButtonElement;
   private termBtn: HTMLButtonElement;
   private termLabel: HTMLElement;
+  private engineBtn: HTMLButtonElement;
   private alert: HTMLElement;
   private alertText: HTMLElement;
   /**
@@ -246,6 +253,7 @@ class AgentView {
     private ctx: UiContext,
     private terminal: TerminalControl,
   ) {
+    this.deliveries = new AgentDeliveries(ctx);
     this.avatar = createAvatarPlaceholder('lg');
     this.name = h('h2', { class: 'ui-hero__name' });
     this.role = h('span', { class: 'ui-role' });
@@ -291,6 +299,16 @@ class AgentView {
       termIcon,
       this.termLabel,
       h('kbd', { class: 'ui-kbd', text: 'T', attrs: { 'aria-hidden': 'true' } }),
+    );
+    this.engineBtn = h(
+      'button',
+      {
+        class: 'ui-btn ui-engine-cta',
+        type: 'button',
+        title: 'Trocar o provedor/modelo deste agente (ex.: de Codex para Antigravity quando acabar cota)',
+        on: { click: () => this.openSwitchEngine() },
+      },
+      h('span', { text: '🔄 Trocar motor / continuar em outro modelo' }),
     );
 
     this.alertText = h('p', { class: 'ui-alert__text' });
@@ -379,8 +397,10 @@ class AgentView {
       this.gone,
       statusRow,
       this.termBtn,
+      this.engineBtn,
       this.alert,
       this.perm.el,
+      this.deliveries.el,
       this.shellBox,
       this.shellsSec.el,
       nowSec.el,
@@ -427,6 +447,40 @@ class AgentView {
     this.terminal.toggle(this.id, this.termBtn);
   }
 
+  /** Abre o modal de troca de motor para continuar o trabalho deste agente em outro provedor/modelo. */
+  private openSwitchEngine(): void {
+    const a = this.last;
+    if (!a) return;
+    const room = this.ctx.store.room(a.roomId);
+    const detected = (room?.path ? projectForPath(room.path) : undefined) ?? projectForPath(a.roomId);
+    const projectId = detected?.id ?? 'vale-mind';
+    const roleName = teamRole(projectId, a.title) ?? a.name;
+    const currentProv = providerOf(a);
+    const fallbackProvider: DispatchProvider = currentProv === 'codex' ? 'antigravity' : 'codex';
+    const brief = buildTeamBrief(projectId, roleName);
+    const continuation = [
+      `Continuar o trabalho anterior da função "${roleName}" após troca de motor.`,
+      a.title ? `Contexto da sessão anterior: ${a.title}` : '',
+      a.sessionId ? `Sessão anterior (${currentProv}): ${a.sessionId}` : '',
+      'Verifique o estado atual dos arquivos no projeto e retome a entrega pendente:',
+    ].filter(Boolean).join('\n');
+
+    const oldId = a.id;
+    openDispatch(projectId, `${detected?.name ?? 'Vale Mind'} · ${roleName}`, brief, {
+      roleName,
+      mode: 'switch-engine',
+      replaceAgentId: oldId,
+      initialEngine: defaultEngineForProvider(fallbackProvider),
+      initialTask: continuation + '\n',
+      onDispatched: (newAgentId) => {
+        this.ctx.retireAgent(oldId);
+        if (newAgentId) {
+          setTimeout(() => this.ctx.select({ type: 'agent', id: newAgentId }, { focus: true }), 400);
+        }
+      },
+    });
+  }
+
   toggleFollow(): void {
     const follow = !this.ctx.world.getOptions().followSelected;
     this.ctx.world.setOptions({ followSelected: follow });
@@ -437,6 +491,7 @@ class AgentView {
 
   render(): void {
     const live = this.ctx.agent(this.id);
+    this.deliveries.update(live);
     if (live) this.last = live;
     const a = this.last;
     if (!a) return;
@@ -479,6 +534,7 @@ class AgentView {
     setAttr(this.followBtn, 'aria-pressed', String(following));
     this.followBtn.classList.toggle('is-on', following);
     this.renderTerminalButton(!!live);
+    setHidden(this.engineBtn, a.kind !== 'main' || this.ctx.store.replaying);
 
     // Alerta.
     const waiting = a.status === 'waiting' && !!live;
@@ -805,7 +861,8 @@ class RoomView {
     setText(this.tasksSec.extra, `${tp.completed}/${tp.total}`);
     this.tasks.sync(agents.flatMap((a) => a.tasks.map((task) => ({ task, owner: a.name, key: `${a.id}#${task.id}` }))));
 
-    const feed = this.ctx.store.feed.filter((f) => f.roomId === r.id).slice(-ROOM_FEED_LIMIT).reverse();
+    const retired = this.ctx.store.retiredAgentIds;
+    const feed = this.ctx.store.feed.filter((f) => f.roomId === r.id && !retired.has(f.agentId)).slice(-ROOM_FEED_LIMIT).reverse();
     setHidden(this.feedSec.el, feed.length === 0);
     this.feed.sync(feed);
   }
@@ -820,6 +877,7 @@ export class Drawer implements UiComponent {
   private roomView: RoomView;
   private mode: 'agent' | 'room' | null = null;
   private heading: HTMLElement;
+  private retireBtn: HTMLButtonElement;
 
   constructor(
     private ctx: UiContext,
@@ -828,12 +886,23 @@ export class Drawer implements UiComponent {
     this.agentView = new AgentView(ctx, terminal);
     this.roomView = new RoomView(ctx);
     this.heading = h('span', { class: 'ui-drawer__kind' });
+    this.retireBtn = h('button', {
+      class: 'ui-btn ui-btn--sm',
+      type: 'button',
+      text: 'Retirar do escritório',
+      title: 'Retira o agente da visualização. A sessão continua rodando.',
+      hidden: true,
+      on: { click: () => {
+        const selected = ctx.selection();
+        if (selected?.type === 'agent') ctx.retireAgent(selected.id);
+      } },
+    });
     const close = iconButton(ICONS.close, 'Fechar detalhes (Esc)', () => ctx.select(null));
     this.body = h('div', { class: 'ui-drawer__body' });
     this.el = h(
       'aside',
       { class: 'ui-panel ui-drawer', attrs: { 'aria-label': 'Detalhes', id: 'ui-drawer', 'aria-hidden': 'true' } },
-      h('div', { class: 'ui-drawer__bar' }, this.heading, close),
+      h('div', { class: 'ui-drawer__bar' }, this.heading, h('div', { class: 'ui-drawer__actions' }, this.retireBtn, close)),
       this.body,
     );
     this.el.inert = true;
@@ -850,6 +919,8 @@ export class Drawer implements UiComponent {
   render(): void {
     const sel = this.ctx.selection();
     const mode = sel?.type ?? null;
+    if (mode !== 'agent') this.agentView.deliveries.update();
+    setHidden(this.retireBtn, sel?.type !== 'agent' || this.ctx.store.replaying || !this.ctx.agent(sel.id));
     if (mode !== this.mode) {
       this.mode = mode;
       this.body.replaceChildren(...(mode === 'agent' ? [this.agentView.el] : mode === 'room' ? [this.roomView.el] : []));

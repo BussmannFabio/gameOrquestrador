@@ -1,0 +1,250 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "id": "erp-kellynha",
+      "name": "ERP Kellynha",
+      "category": "active",
+      "defaultDesktopFolder": "kellynha-PI",
+      "builtin": true,
+      "context": "Consultar os READMEs do projeto, do frontend e do backend. Validar os fluxos do ERP com dados de teste.",
+      "docs": [],
+      "agents": [
+        {
+          "name": "Gerente do ERP",
+          "description": "Organiza as demandas por fluxo e define critérios de aceite.",
+          "mediaFocus": "Aceita prints de telas do ERP, fluxogramas, planilhas de requisitos e documentos em PDF/DOCX.",
+          "defaultEngine": {
+            "provider": "antigravity",
+            "model": "gemini-4-hydrogen-medium",
+            "effort": "medium"
+          }
+        },
+        {
+          "name": "Frontend",
+          "description": "Cuida da interface e dos fluxos de cadastro e consulta.",
+          "mediaFocus": "Aceita prints de layout, protótipos, imagens de referência e relatórios visuais de ajustes.",
+          "defaultEngine": {
+            "provider": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium"
+          }
+        },
+        {
+          "name": "Backend",
+          "description": "Cuida das regras de negócio, APIs e persistência.",
+          "mediaFocus": "Aceita planilhas de regras, arquivos JSON/CSV, especificações em PDF/MD e prints de erros de API.",
+          "defaultEngine": {
+            "provider": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium"
+          }
+        },
+        {
+          "name": "QA",
+          "description": "Verifica os fluxos de ponta a ponta e documenta regressões.",
+          "mediaFocus": "Aceita capturas de tela de falhas, evidências de teste, logs e roteiros em PDF/MD.",
+          "defaultEngine": {
+            "provider": "antigravity",
+            "model": "gemini-3.8-flash-low",
+            "effort": "low"
+          }
+        },
+        {
+          "name": "Executor mecânico (Alto volume)",
+          "tier": "economy",
+          "description": "Executa tarefas repetitivas de telas/CRUDs, massas de dados de teste, revisão de logs extensos e documentação com baixo consumo de tokens.",
+          "mediaFocus": "Aceita planilhas, prints em lote, logs extensos e roteiros em PDF/MD.",
+          "defaultEngine": {
+            "provider": "antigravity",
+            "model": "gemini-3.8-flash-low",
+            "effort": "low"
+          }
+        }
+      ]
+    },
+    {
+      "id": "real-mercado",
+      "name": "Real Mercado",
+      "category": "active",
+      "defaultDesktopFolder": "RealMercadoWebAPP",
+      "builtin": true,
+      "context": "Trabalhar no webapp Next.js, com Supabase e Prisma. Consultar .agents/AGENTS.md e a definição do papel antes de executar. Revisar regressões de catálogo, checkout e dados.",
+      "docs": [
+        {
+          "label": "Contrato Entrega e Manutenção (MD)",
+          "path": "docs/10-juridico-e-compliance/contrato-entrega-e-manutencao-real-mercado-2026-11-26.md"
+        },
+        {
+          "label": "Diretrizes do Projeto (AGENTS.md)",
+          "path": "AGENTS.md"
+        }
+      ],
+      "agents": [
+        {
+          "name": "Orquestração de segurança",
+          "description": "Prioriza riscos e coordena modelagem de ameaças, segurança web e resposta a incidentes.",
+          "mediaFocus": "Aceita relatórios de auditoria em PDF/MD, prints de alertas, diagramas de arquitetura e logs.",
+          "defaultEngine": {
+            "provider": "antigravity",
+            "model": "gemini-4-neon-medium",
+            "effort": "high"
+          }
+        },
+        {
+          "name": "API e acesso",
+          "description": "Revisa autenticação, autorização e permissões por função.",
+          "mediaFocus": "Aceita prints de fluxos de login/erro, especificações de API, payloads JSON e matrizes de permissão.",
+          "defaultEngine": {
+            "provider": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium"
+          }
+        },
+        {
+          "name": "Checkout e dados",
+          "description": "Revisa pagamentos, integridade do pedido e proteção de dados.",
+          "mediaFocus": "Aceita prints do checkout/Mercado Pago, comprovantes de teste, contratos LGPD e relatórios de dados.",
+          "defaultEngine": {
+            "provider": "antigravity",
+            "model": "gemini-4-carbon-high",
+            "effort": "high"
+          }
+        },
+        {
+          "name": "QA de regressão",
+          "description": "Valida fluxos críticos e registra evidências das verificações.",
+          "mediaFocus": "Aceita screenshots de erro, vídeos curtos, checklists em PDF/MD e evidências de teste.",
+          "defaultEngine": {
+            "provider": "antigravity",
+            "model": "gemini-3.8-flash-low",
+            "effort": "medium"
+          }
+        },
+        {
+          "name": "DevSecOps e infraestrutura",
+          "description": "Cuida de pré-produção, automações do GitHub, verificações e monitoramento.",
+          "mediaFocus": "Aceita prints de CI/CD, logs de deploy, diagramas de infraestrutura e relatórios de monitoramento.",
+          "defaultEngine": {
+            "provider": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium"
+          }
+        },
+        {
+          "name": "Executor mecânico (Alto volume)",
+          "tier": "economy",
+          "description": "Executa ajustes repetitivos de CSS/componentes, varreduras de código, documentação e rodadas de lint/typecheck/test/build com gasto mínimo de tokens.",
+          "mediaFocus": "Aceita prints de UI, listas de ajustes, logs de build/testes e documentos em lote.",
+          "defaultEngine": {
+            "provider": "antigravity",
+            "model": "gemini-3.8-flash-low",
+            "effort": "low"
+          }
+        }
+      ]
+    },
+    {
+      "id": "vale-mind",
+      "name": "Vale Mind",
+      "category": "active",
+      "defaultDesktopFolder": "valemind",
+      "builtin": true,
+      "context": "Coordenação entre projetos, site institucional estático (C:\\Users\\Pichau\\Desktop\\valemind) e Escritório Virtual / Game IA (C:\\Users\\Pichau\\Documents\\Codex\\2026-11-25\\chat\\valemind-habblaud). Validar alterações no preview e no build antes de publicar.",
+      "docs": [
+        {
+          "label": "Contrato Real Mercado (MD)",
+          "path": "C:\\Users\\Pichau\\Desktop\\RealMercadoWebAPP\\docs\\10-juridico-e-compliance\\contrato-entrega-e-manutencao-real-mercado-2026-11-26.md"
+        },
+        {
+          "label": "Código do Escritório Virtual (Game IA)",
+          "path": "C:\\Users\\Pichau\\Documents\\Codex\\2026-11-25\\chat\\valemind-habblaud"
+        }
+      ],
+      "agents": [
+        {
+          "name": "Orquestrador geral",
+          "description": "Recebe demandas, escolhe o projeto e o setor, encaminha decisões pendentes e consolida as entregas.",
+          "mediaFocus": "Aceita prints de tela, diagramas, PDFs de briefing, planilhas e documentos para triagem e delegação.",
+          "defaultEngine": {
+            "provider": "antigravity",
+            "model": "gemini-4-neon-medium",
+            "effort": "medium"
+          }
+        },
+        {
+          "name": "Gerente",
+          "description": "Define prioridade, critérios de aceite e responsável. Acompanha progresso e pede validação quando necessário.",
+          "mediaFocus": "Aceita cronogramas, prints de quadro/status, atas em PDF/DOCX e evidências visuais de entrega.",
+          "defaultEngine": {
+            "provider": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium"
+          }
+        },
+        {
+          "name": "Jurídico",
+          "description": "Organiza contratos, privacidade e conformidade. Encaminha decisões jurídicas para revisão humana.",
+          "mediaFocus": "Aceita contratos em PDF/DOCX/MD, Cartão CNPJ, prints de termos/políticas, logos e anexos societários.",
+          "defaultEngine": {
+            "provider": "antigravity",
+            "model": "gemini-4-neon-medium",
+            "effort": "high"
+          }
+        },
+        {
+          "name": "Marketing",
+          "description": "Cuida de posicionamento, conteúdo, identidade e campanhas.",
+          "mediaFocus": "Aceita logos, artes, referências visuais, prints de campanhas, brandbooks em PDF e textos de briefing.",
+          "defaultEngine": {
+            "provider": "antigravity",
+            "model": "gemini-4-hydrogen-medium",
+            "effort": "medium"
+          }
+        },
+        {
+          "name": "Desenvolvimento",
+          "description": "Implementa e valida o site, integrações e ferramentas internas.",
+          "mediaFocus": "Aceita prints de layout/bugs, mockups, logs, especificações em PDF/MD e arquivos de referência.",
+          "defaultEngine": {
+            "provider": "antigravity",
+            "model": "gemini-4-carbon-high",
+            "effort": "medium"
+          }
+        },
+        {
+          "name": "Financeiro e operações",
+          "description": "Acompanha custos, rotinas, documentação e pendências administrativas.",
+          "mediaFocus": "Aceita planilhas CSV/XLSX, comprovantes, notas fiscais, propostas em PDF e prints financeiros.",
+          "defaultEngine": {
+            "provider": "antigravity",
+            "model": "gemini-3.8-flash-low",
+            "effort": "low"
+          }
+        },
+        {
+          "name": "Executor econômico (Alto volume)",
+          "tier": "economy",
+          "description": "Executa tarefas extensas e repetitivas que consomem muitos tokens: edições em lote, conversão de arquivos, varredura de repositórios, geração de docs e testes/build.",
+          "mediaFocus": "Aceita lotes de prints, PDFs longos, planilhas, logs extensos e arquivos de texto para processamento econômico.",
+          "defaultEngine": {
+            "provider": "antigravity",
+            "model": "gemini-3.8-flash-low",
+            "effort": "low"
+          }
+        },
+        {
+          "name": "Triagem e resumo (Flash)",
+          "tier": "economy",
+          "description": "Lê documentos extensos, prints, atas e logs volumosos e devolve resumos objetivos para economizar tokens dos agentes sêniores.",
+          "mediaFocus": "Aceita PDFs longos, contratos, prints múltiplos, planilhas CSV/XLSX e transcrições.",
+          "defaultEngine": {
+            "provider": "antigravity",
+            "model": "gemini-3.8-flash-low",
+            "effort": "low"
+          }
+        }
+      ]
+    }
+  ]
+}

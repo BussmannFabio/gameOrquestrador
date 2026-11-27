@@ -9,7 +9,9 @@ import { AccountsService } from './accounts/service';
 import { loadConfig, messagesOffReason, terminalOffReason } from './config';
 import { createApiHandler, sendJson } from './http/app';
 import { createRequestGuard } from './http/guard';
-import { dispatchValeMind } from './http/valemind-dispatch';
+import { dispatchValeMind, getValeMindQuotas } from './http/valemind-dispatch';
+import { handleValeMindProjects } from './http/valemind-projects';
+import { ValeMindSource } from './sources/valemind/source';
 import { Hub } from './http/sse';
 import { createStaticHandler } from './http/static';
 import { TerminalStreams } from './http/terminal';
@@ -92,6 +94,8 @@ const agents = new SourceSet([claude]);
 const codexDirs = config.codex ? discoverCodexDirs(process.env, config.home) : [];
 const codex = codexDirs.length ? new CodexSource({ accounts, office, dirs: codexDirs, env: process.env, home: config.home }) : undefined;
 if (codex) agents.add(codex);
+const valeMind = new ValeMindSource({ accounts, office, home: config.home });
+agents.add(valeMind);
 // Eventos dos hooks do Codex (POST /api/codex/events, mod/habblaud-codex/hook.mjs): vão para a fonte do Codex ao vivo
 // (CodexLive); sem ela (nenhuma pasta do Codex ou HABBLAUD_CODEX=0) a rota responde {ok: false}.
 const codexLive: CodexLive | undefined = codex;
@@ -104,7 +108,10 @@ stats.load();
 // Terminal: só existe com bind local (ver terminalOffReason em config.ts).
 // Cada agente com o parser da ferramenta dele (o do Claude Code por padrão).
 const terminals = config.terminal
-  ? new TerminalStreams({ office, transcriptPathOf: (id) => agents.transcriptPathOf(id), parserFor: (id) => agents.parserFor(id) })
+  ? new TerminalStreams({
+      office, transcriptPathOf: (id) => agents.transcriptPathOf(id), parserFor: (id) => agents.parserFor(id),
+      accountDir: (id) => accounts.find(id)?.dir,
+    })
   : undefined;
 // Histórico do terminal (sessões recentes, abertas ou encerradas, de todas as ferramentas): mesma trava.
 const history = config.terminal
@@ -221,8 +228,16 @@ server.on('request', (req, res) => {
   const url = parseUrl(req);
   try {
     if (guard(req, res)) return;
-    if (url.pathname === '/api/valemind/dispatch') {
-      void dispatchValeMind(req, res);
+    if (url.pathname === '/api/valemind/dispatch' || url.pathname === '/api/valemind/dispatch/effort') {
+      void dispatchValeMind(req, res, undefined, valeMind);
+      return;
+    }
+    if (url.pathname === '/api/valemind/quotas') {
+      void getValeMindQuotas(req, res, undefined, valeMind);
+      return;
+    }
+    if (url.pathname === '/api/valemind/projects' || url.pathname.startsWith('/api/valemind/projects/')) {
+      void handleValeMindProjects(req, res, url);
       return;
     }
     if (!api(req, res, url)) fallback(req, res, url);

@@ -59,6 +59,7 @@ export interface ApiDeps {
 
 /** GET /api/agents/:id/terminal (ids nunca contêm '/'). */
 const TERMINAL_ROUTE = /^\/api\/agents\/([^/]+)\/terminal$/;
+const DELIVERIES_ROUTE = /^\/api\/agents\/([^/]+)\/deliveries(?:\/files\/([^/]+))?$/;
 
 /** Conexão vinda do próprio computador (127.x, ::1 ou ::ffff:127.x). */
 function isLoopbackAddress(addr: string | undefined): boolean {
@@ -248,6 +249,26 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
       else {
         const own = { account: url.searchParams.get('account') || undefined, session: url.searchParams.get('session') || undefined };
         sendJson(res, 200, modSummary(hub.current(), (id) => office.has(id), deps.version, own));
+      }
+      return true;
+    }
+    const deliveryMatch = DELIVERIES_ROUTE.exec(path);
+    if (deliveryMatch) {
+      const [, rawId, token] = deliveryMatch;
+      const fetchSite = req.headers['sec-fetch-site'];
+      if (!(method === 'GET' || (token && method === 'HEAD'))) methodNotAllowed(res, token ? 'GET, HEAD' : 'GET');
+      else if (!terminals || !isLoopbackHost(req.headers.host) || fetchSite === 'cross-site' || fetchSite === 'same-site') {
+        sendJson(res, 403, { error: 'As entregas estão disponíveis no escritório acessado pelo próprio computador.' });
+      } else {
+        let id: string;
+        try {
+          id = decodeURIComponent(rawId);
+        } catch {
+          sendJson(res, 400, { error: 'id inválido' });
+          return true;
+        }
+        if (token) terminals.serveDeliveryFile(req, res, id, token);
+        else terminals.attachDeliveries(req, res, id);
       }
       return true;
     }

@@ -23,6 +23,7 @@ export interface UiContext {
   now(): number;
   account(id: string): AccountInfo | undefined;
   agent(id: string): AgentInfo | undefined;
+  retireAgent(id: string): void;
   selection(): Selection;
   /**
    * Seleciona no mundo (a UI se sincroniza pelo onSelect). Com `focus`, a câmera vai até o alvo dentro da

@@ -219,6 +219,21 @@ export class Sim {
     if (this.lastSnapshot) this.applySnapshot(this.lastSnapshot, now);
   }
 
+  /** Retirada manual: libera o espaço ocupado sem aguardar a animação de saída. */
+  removeAgent(id: string, now: number): void {
+    const ch = this.chars.get(id);
+    if (!ch) return;
+    this.now = now;
+    if (ch.step?.t === 'stall' && ch.step.phase === 1) {
+      const spot = this.spots.get(ch.step.spot);
+      if (spot) this.stallBusy.delete(spot.furnitureId ?? spot.id);
+    }
+    this.clearPlan(ch);
+    this.spots.releaseAll(id);
+    for (const elevator of this.elevators) elevator.release(id, now);
+    this.chars.delete(id);
+  }
+
   private createRoom(r: RoomInfo, first: boolean, now: number): RoomState {
     let theme = FALLBACK_THEME;
     try {

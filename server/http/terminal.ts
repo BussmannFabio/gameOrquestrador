@@ -11,6 +11,7 @@
 // Sessões do histórico (GET /api/sessions/:conta/:sessionId/terminal, http/sessions.ts) usam o mesmo
 // leitor sobre o transcript já validado pela rota, com polling mais espaçado (~2 s).
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { deliveryReferences, type DeliveryBatch } from '../../shared/deliveries';
 import { demoTerminalEntries } from '../../shared/demo/terminal';
 import type { Activity, AgentInfo, TerminalEntry, TerminalInit } from '../../shared/types';
 import { errMsg, log } from '../log';
@@ -18,6 +19,7 @@ import type { Office } from '../model/office';
 import { FileTail } from '../sources/tail';
 import { createTerminalParser, type TerminalParser } from '../sources/terminal';
 import { sendJson } from './app';
+import { DeliveryFiles } from './deliveries';
 import { frame } from './sse';
 
 /** Terminais abertos ao mesmo tempo (cada um lê o transcript por conta própria). */
@@ -38,9 +40,14 @@ const READS_PER_POLL = 4;
 const MAX_INIT_READS = 64;
 /** Prefixo dos ids dos agentes de demonstração (ver Office.setDemo). */
 const DEMO_PREFIX = 'demo:';
+const DELIVERY_REPLIES = 60;
+const DELIVERY_FILES_PER_BATCH = 80;
+const GENERATED_SCAN_MS = 2_500;
 
 export interface TerminalOptions {
   office: Office;
+  /** Pasta local da conta do agente para localizar imagens geradas pelo Codex. */
+  accountDir?: (account: string) => string | undefined;
   /** Caminho do transcript de um agente real (SourceSet.transcriptPathOf). */
   transcriptPathOf: (agentId: string) => string | undefined;
   /**
@@ -187,6 +194,16 @@ interface Stream {
   timer: ReturnType<typeof setInterval> | null;
 }
 
+interface ConversationFrames {
+  init(data: TerminalInit): string;
+  append(entries: TerminalEntry[]): string | undefined;
+}
+
+const terminalFrames: ConversationFrames = {
+  init: (data) => frame('init', data),
+  append: (entries) => entries.length ? frame('append', entries) : undefined,
+};
+
 export class TerminalStreams {
   private streams = new Set<Stream>();
   private pinger: ReturnType<typeof setInterval> | null = null;
@@ -199,8 +216,10 @@ export class TerminalStreams {
   private readonly demoPollMs: number;
   private readonly sessionPollMs: number;
   private readonly pingMs: number;
+  private readonly deliveryFiles: DeliveryFiles;
 
   constructor(private readonly opts: TerminalOptions) {
+    this.deliveryFiles = new DeliveryFiles((id) => opts.office.get(id), opts.accountDir);
     this.createParser = opts.createParser ?? createTerminalParser;
     this.demoEntries = opts.demoEntries ?? demoTerminalEntries;
     this.maxStreams = opts.maxStreams ?? MAX_STREAMS;
@@ -234,6 +253,56 @@ export class TerminalStreams {
     this.serve(req, res, agentId, source);
   }
 
+  attachDeliveries(req: IncomingMessage, res: ServerResponse, agentId: string): void {
+    const source = this.sourceFor(agentId);
+    if (typeof source === 'string') return sendJson(res, 404, { error: source });
+    const seenGenerated = new Set<string>();
+    const deliveries = this.deliveryFiles;
+    let nextScan = 0;
+    const project = (entries: TerminalEntry[], initial = false): DeliveryBatch => {
+      const replies = entries.filter((e) => e.kind === 'assistant').slice(-DELIVERY_REPLIES).map(({ id, at, text }) => ({ id, at, text }));
+      const files: DeliveryBatch['files'] = [];
+      const refs = new Set<string>();
+      for (const reply of [...replies].reverse()) {
+        for (const { href } of deliveryReferences(reply.text)) {
+          if (refs.size >= DELIVERY_FILES_PER_BATCH) break;
+          if (refs.has(href) || /^https?:\/\//i.test(href)) continue;
+          refs.add(href);
+          const file = deliveries.reference(agentId, href);
+          if (file) files.push(file);
+        }
+      }
+      const now = Date.now();
+      if (initial || now >= nextScan) {
+        nextScan = now + GENERATED_SCAN_MS;
+        for (const file of deliveries.generated(agentId)) {
+          if (seenGenerated.has(file.href)) continue;
+          seenGenerated.add(file.href);
+          files.push(file);
+        }
+        if (seenGenerated.size > 250) {
+          for (const href of [...seenGenerated].slice(0, seenGenerated.size - 250)) seenGenerated.delete(href);
+        }
+      }
+      return { replies, files };
+    };
+    const frames: ConversationFrames = {
+      init: (init) => {
+        seenGenerated.clear();
+        return frame('init', { ...project(init.entries, true), truncated: init.truncated || init.entries.filter((e) => e.kind === 'assistant').length > DELIVERY_REPLIES });
+      },
+      append: (entries) => {
+        const batch = project(entries);
+        return batch.replies.length || batch.files.length ? frame('append', batch) : undefined;
+      },
+    };
+    this.serve(req, res, agentId, source, frames);
+  }
+
+  serveDeliveryFile(req: IncomingMessage, res: ServerResponse, agentId: string, token: string): void {
+    this.deliveryFiles.serve(req, res, agentId, token);
+  }
+
   /**
    * Abre a conversa de uma sessão do histórico pelo transcript `path` (a rota já validou conta, id e caminho).
    * `streamId` vai no `init` (ex.: "session:<conta>:<sessionId>"); `createParser` é o da ferramenta da sessão
@@ -245,13 +314,13 @@ export class TerminalStreams {
   }
 
   /** Limite de terminais, `init` e o stream SSE de uma fonte já escolhida. */
-  private serve(req: IncomingMessage, res: ServerResponse, id: string, source: ConversationSource): void {
+  private serve(req: IncomingMessage, res: ServerResponse, id: string, source: ConversationSource, frames = terminalFrames): void {
     if (this.streams.size >= this.maxStreams) {
       return sendJson(res, 429, { error: `terminais abertos demais (máximo de ${this.maxStreams}); feche algum e tente de novo` });
     }
-    let init: TerminalInit;
+    let initialFrame: string;
     try {
-      init = source.load();
+      initialFrame = frames.init(source.load());
     } catch (err) {
       log.warnOnce(`terminal-load:${id}:${errMsg(err)}`, `Terminal de ${id}: não foi possível ler o transcript (${errMsg(err)}).`);
       return sendJson(res, 500, { error: 'não foi possível ler o transcript' });
@@ -267,8 +336,8 @@ export class TerminalStreams {
     res.write('retry: 2000\n\n');
     const s: Stream = { res, timer: null };
     this.streams.add(s);
-    this.write(s, frame('init', init));
-    s.timer = setInterval(() => this.pump(s, source, id), source.intervalMs);
+    this.write(s, initialFrame);
+    s.timer = setInterval(() => this.pump(s, source, id, frames), source.intervalMs);
     s.timer.unref?.();
     const drop = () => this.drop(s);
     req.on('close', drop);
@@ -300,21 +369,19 @@ export class TerminalStreams {
     return 'agente não encontrado';
   }
 
-  private pump(s: Stream, source: ConversationSource, agentId: string): void {
-    let r: PollResult;
+  private pump(s: Stream, source: ConversationSource, agentId: string, frames: ConversationFrames): void {
     try {
-      r = source.poll();
+      const r = source.poll();
+      const chunk = r.init ? frames.init(r.init) : r.append && frames.append(r.append);
+      if (chunk) this.write(s, chunk);
+      // O agente sumiu (demo desligado ou sessão simulada encerrada): o stream fica aberto só com pings.
+      if (r.stop && s.timer) {
+        clearInterval(s.timer);
+        s.timer = null;
+      }
     } catch (err) {
       // Ex.: transcript sem permissão de leitura. Tenta de novo no próximo ciclo.
       log.warnOnce(`terminal:${agentId}:${errMsg(err)}`, `Terminal de ${agentId}: ${errMsg(err)}`);
-      return;
-    }
-    if (r.init) this.write(s, frame('init', r.init));
-    if (r.append?.length) this.write(s, frame('append', r.append));
-    // O agente sumiu (demo desligado ou sessão simulada encerrada): o stream fica aberto só com pings.
-    if (r.stop && s.timer) {
-      clearInterval(s.timer);
-      s.timer = null;
     }
   }
 

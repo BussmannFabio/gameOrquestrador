@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { appendFileSync, mkdirSync, renameSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import type { DeliveryBatch } from '../../shared/deliveries';
 import type { TerminalEntry, TerminalInit } from '../../shared/types';
 import { AccountsService } from '../accounts/service';
 import { isLoopbackBind, loadConfig, terminalOffReason } from '../config';
@@ -218,6 +219,57 @@ function view(s: Sse): string[] {
 const health = async (base: string) => (await (await fetch(`${base}/api/health`)).json()) as { ok: boolean; terminal: boolean };
 
 const waitFor = (fn: () => void) => vi.waitFor(fn, { timeout: 3_000, interval: 10 });
+
+describe('entregas do agente', () => {
+  it('separa respostas, libera os arquivos citados e encontra imagens da sessão', async () => {
+    let account: string | undefined;
+    const env = await serve({ streams: { accountDir: () => account, createParser: () => ({ push: (raw) => [JSON.parse(raw) as TerminalEntry] }) } });
+    try {
+      const session = '0199aaaa-0000-4000-8000-000000000001';
+      const id = 'codex:' + session;
+      const workspace = join(env.dir, 'projeto');
+      account = join(env.dir, 'conta');
+      const generated = join(account, 'generated_images', session);
+      mkdirSync(generated, { recursive: true });
+      mkdirSync(workspace);
+      writeFileSync(join(generated, 'gerada.png'), 'png de teste');
+      writeFileSync(join(workspace, 'arte teste.svg'), '<svg/>');
+      writeFileSync(join(workspace, '.oculto.pdf'), 'privado');
+      writeFileSync(join(env.dir, 'fora.png'), 'fora');
+      env.office.addMain({ id, account: 'codex', provider: 'codex', sessionId: session, cwd: workspace, role: 'Teste', startedAt: Date.now(), status: 'working' });
+      const transcript = join(env.dir, 'sessao.jsonl');
+      const response: TerminalEntry = { kind: 'assistant', id: 'reply', at: 1, text: [
+        'Pronto. [Arte](<arte teste.svg>) [Fora](../fora.png) [Oculto](.oculto.pdf).',
+        '[Web](https://example.com/release).',
+      ].join('\n') };
+      writeLines(transcript, [JSON.stringify(user('prompt', 'Texto reservado')), JSON.stringify(response)]);
+      env.paths.set(id, transcript);
+      const path = '/api/agents/' + encodeURIComponent(id) + '/deliveries';
+      const stream = await open(env.base, path);
+      expect(stream.status).toBe(200);
+      await waitFor(() => expect(stream.events).toHaveLength(1));
+      const init = stream.events[0].data as DeliveryBatch;
+      expect(init.replies).toEqual([{ id: 'reply', at: 1, text: response.text }]);
+      expect(init.files.map((file) => file.name)).toEqual(['arte teste.svg', 'gerada.png']);
+      const [svg, image] = init.files;
+      expect((await open(env.base, svg.href)).headers['content-type']).toBe('application/octet-stream');
+      expect((await open(env.base, svg.href)).headers['content-disposition']).toMatch(/^attachment/);
+      const preview = await open(env.base, image.href, { headers: { Range: 'bytes=0-2' } });
+      expect(preview).toMatchObject({ status: 206, body: 'png', headers: { 'content-type': 'image/png' } });
+      expect((await open(env.base, image.href + 'x')).status).toBe(404);
+      expect((await open(env.base, image.href, { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status).toBe(403);
+      expect((await open(env.base, path, { headers: { Host: 'habblaud.lan:' + env.port } })).status).toBe(403);
+
+      appendLines(transcript, [JSON.stringify({ ...response, id: 'next', text: 'Atualização.' })]);
+      await waitFor(() => expect(stream.events.at(-1)).toMatchObject({ event: 'append', data: { replies: [{ id: 'next' }] } }));
+      stream.close();
+      env.office.switchSession(id, 'other');
+      expect((await open(env.base, svg.href)).status).toBe(404);
+    } finally {
+      await env.close();
+    }
+  });
+});
 
 // ------------------------------------------------------------------ rota
 

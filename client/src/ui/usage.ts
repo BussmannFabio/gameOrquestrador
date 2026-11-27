@@ -19,6 +19,7 @@ export const SOURCE_LABEL: Record<NonNullable<AccountInfo['usage']>['source'], s
   cache: 'cache do /usage do Claude Code',
   statusline: 'ao vivo (statusline do Claude Code)',
   codex: 'arquivos do Codex',
+  orca: 'Orca / Antigravity',
 };
 
 /** Origem para mostrar: o arquivo ao vivo pode ter sido gravado pelo mod do Habblaud ou pelo tap. */
@@ -99,7 +100,7 @@ function createMeter(long: string, short: string, title: string): Meter {
   return { el, bar, pct, reset, resetLong, resetShort };
 }
 
-function updateMeter(m: Meter, view: UsageWindowView | null, windowName: string): void {
+function updateMeter(m: Meter, view: UsageWindowView | null, windowName: string, showRemaining = false): void {
   if (!view || view.pct === null) {
     setVariant(m.el, 'is-', 'none');
     m.el.classList.remove('is-zero');
@@ -114,15 +115,19 @@ function updateMeter(m: Meter, view: UsageWindowView | null, windowName: string)
     return;
   }
   const p = view.pct;
+  const displayPct = showRemaining ? Math.max(0, Math.min(100, 100 - p)) : p;
+  const summaryText = showRemaining
+    ? `${displayPct}% restante (${p}% usado)${view.reset ? ` · reinicia em ${view.reset}` : ''}`
+    : view.summary;
   m.el.classList.remove('is-renewed');
   setVariant(m.el, 'is-', usageLevel(p));
-  m.el.classList.toggle('is-zero', p === 0);
-  setStyleVar(m.bar, '--pct', String(p));
-  setText(m.pct, `${p}%`);
-  setText(m.resetLong, view.reset ? `↻ ${view.reset}` : '');
+  m.el.classList.toggle('is-zero', displayPct === 0);
+  setStyleVar(m.bar, '--pct', String(displayPct));
+  setText(m.pct, showRemaining ? `${displayPct}%` : `${p}%`);
+  setText(m.resetLong, view.reset ? `↻ ${view.reset}` : (showRemaining ? 'restante' : ''));
   setText(m.resetShort, view.resetShort ? `↻${view.resetShort}` : '');
-  setAttr(m.el, 'aria-label', `${windowName}: ${view.summary}`);
-  setTitle(m.el, `${windowName}: ${view.summary}`);
+  setAttr(m.el, 'aria-label', `${windowName}: ${summaryText}`);
+  setTitle(m.el, `${windowName}: ${summaryText}`);
 }
 
 function syncRows(dl: HTMLElement, rows: [string, string][]): void {
@@ -172,10 +177,11 @@ export function showsUsageAge(a: Pick<AccountInfo, 'usage' | 'usageStatus' | 'pr
   return state === 'stale' || (isCodex(a) && state !== 'empty');
 }
 
-/** Linha embaixo do nome: e-mail; no Codex (sem e-mail), o plano; nas outras, a pasta. */
+/** Linha embaixo do nome: e-mail; no Codex (sem e-mail), o plano; no Antigravity/Gemini, o plano; nas outras, a pasta. */
 export function usageSubtitle(a: Pick<AccountInfo, 'email' | 'plan' | 'configDir' | 'provider'>): string {
   if (a.email) return a.email;
   if (isCodex(a)) return a.plan ? `plano ${a.plan}` : 'Codex';
+  if (a.provider === 'antigravity' || a.provider === 'gemini') return a.plan ?? 'Google AI';
   return a.configDir;
 }
 
@@ -183,6 +189,7 @@ export function usageSubtitle(a: Pick<AccountInfo, 'email' | 'plan' | 'configDir
 export function usageMessage(a: Pick<AccountInfo, 'usage' | 'usageStatus' | 'provider'>): [string, string] {
   const state = cardState(a);
   if (state === 'noquota') return ['sem cota', 'sem cota'];
+  if (a.provider === 'antigravity' || a.provider === 'gemini') return ['disponível · multi-modelo', 'disponível'];
   if (isCodex(a)) return ['sem dados ainda', 'sem dados'];
   return ['sem dados de uso', 'sem dados'];
 }
@@ -306,11 +313,12 @@ export class UsageCards {
     setVariant(card, 'is-', state);
     const five = usage ? usageWindowView(usage.fiveHour, usage.fetchedAt, now, FIVE_HOURS_MS) : null;
     const week = usage ? usageWindowView(usage.sevenDay, usage.fetchedAt, now, WEEK_MS) : null;
+    const isAg = a.provider === 'antigravity' || a.provider === 'gemini';
     const showMeters = hasWindows(a);
     setHidden(r.meters, !showMeters);
     if (usage && showMeters) {
-      updateMeter(r.five, five, 'Sessão de 5 horas');
-      updateMeter(r.week, week, 'Semana');
+      updateMeter(r.five, five, 'Limite de 5 horas', isAg);
+      updateMeter(r.week, week, 'Limite semanal', isAg);
     }
     r.meters.classList.toggle('is-dim', state !== 'ok');
 
@@ -338,7 +346,7 @@ export class UsageCards {
     setText(r.msgLong, msgLong);
     setText(r.msgShort, msgShort);
     setHidden(r.msg, state !== 'empty' && state !== 'noquota');
-    setHidden(r.how, state === 'noquota');
+    setHidden(r.how, state === 'noquota' || isAg);
     r.msg.classList.toggle('is-noquota', state === 'noquota');
     setTitle(r.msg, state === 'noquota' ? codexUsageNote(a, now) : '');
     setText(r.howLong, codex ? 'Como funciona' : 'Como ativar');
@@ -359,9 +367,12 @@ export class UsageCards {
     rows.push(['Pasta', a.configDir]);
     rows.push(['Sessões abertas', String(a.sessions)]);
     const u = a.usage;
+    const isAg = a.provider === 'antigravity' || a.provider === 'gemini';
     if (u && (u.fiveHour || u.sevenDay)) {
-      rows.push(['Sessão de 5 h', five?.summary ?? '—']);
-      rows.push(['Semana', week?.summary ?? '—']);
+      const fmtAg = (v: UsageWindowView | null) =>
+        v && v.pct !== null ? `${100 - v.pct}% restante (${v.summary})` : (v?.summary ?? '—');
+      rows.push([isAg ? 'Limite 5 h (restante)' : 'Sessão de 5 h', isAg ? fmtAg(five) : (five?.summary ?? '—')]);
+      rows.push([isAg ? 'Limite semanal (restante)' : 'Semana', isAg ? fmtAg(week) : (week?.summary ?? '—')]);
       // Opus e Sonnet são janelas do Claude: no Codex não existem.
       const opus = codex ? null : usageWindowView(u.sevenDayOpus, u.fetchedAt, now, WEEK_MS);
       const sonnet = codex ? null : usageWindowView(u.sevenDaySonnet, u.fetchedAt, now, WEEK_MS);
@@ -375,9 +386,11 @@ export class UsageCards {
     }
     syncRows(r.tipRows, rows);
 
-    // Codex: a explicação dele, sem o passo a passo do Claude Code (não há o que instalar para o uso).
-    if (codex) {
-      const note = codexUsageNote(a, now);
+    // Codex / Antigravity: sem o passo a passo do Claude Code (não há o que instalar para o uso).
+    if (codex || a.provider === 'antigravity' || a.provider === 'gemini') {
+      const note = codex
+        ? codexUsageNote(a, now)
+        : 'Modelos Gemini 4, Claude 5.5, Orchestrator e GPT-OSS disponíveis via Antigravity CLI e Orca.';
       setText(r.tipNote, note);
       setHidden(r.tipNote, !note);
       setHidden(r.tipSetup, true);
