@@ -293,28 +293,31 @@ function parasolSprite(seed: number): PropSprite {
   return { canvas: c, ax: 16, ay: 29 };
 }
 
-/** Totem da entrada com a marca (azul-marinho e laranja, como a placa da recepção). */
+/** Totem da entrada com a marca ValeMind (azul-marinho e ciano, como a placa da recepção). */
 function totemSprite(): PropSprite {
   const [c, ctx] = makeCanvas(14, 34);
   shadowEllipse(ctx, 7, 32, 6, 1.5, 0.25);
-  ctx.fillStyle = '#141b30';
+  ctx.fillStyle = '#10243a';
   ctx.fillRect(2, 2, 10, 30);
-  ctx.fillStyle = '#1c2541';
+  ctx.fillStyle = '#18304c';
   ctx.fillRect(3, 3, 8, 28);
-  ctx.fillStyle = '#2a355a';
+  ctx.fillStyle = '#365977';
   ctx.fillRect(3, 3, 1, 28);
-  // faixa laranja no topo, "H" claro e "b" laranja (as cores de "Hab" e "blaud" na placa)
-  ctx.fillStyle = '#f2a33a';
+  // faixa ciano no topo, "V" claro e "M" ciano (cores de "Vale" e "Mind" na placa)
+  ctx.fillStyle = '#72e5dc';
   ctx.fillRect(3, 5, 8, 2);
-  ctx.fillStyle = '#f5f1e6';
-  ctx.fillRect(4, 11, 1, 6);
-  ctx.fillRect(8, 11, 1, 6);
-  ctx.fillRect(5, 13, 3, 1);
-  ctx.fillStyle = '#f2a33a';
-  ctx.fillRect(5, 19, 1, 6);
-  ctx.fillRect(6, 21, 2, 1);
-  ctx.fillRect(8, 22, 1, 2);
-  ctx.fillRect(6, 24, 2, 1);
+  ctx.fillStyle = '#e7f5ff';
+  ctx.fillRect(4, 10, 1, 4);
+  ctx.fillRect(8, 10, 1, 4);
+  ctx.fillRect(5, 14, 1, 1);
+  ctx.fillRect(7, 14, 1, 1);
+  ctx.fillRect(6, 15, 1, 1);
+  ctx.fillStyle = '#72e5dc';
+  ctx.fillRect(4, 19, 1, 6);
+  ctx.fillRect(8, 19, 1, 6);
+  ctx.fillRect(5, 20, 1, 1);
+  ctx.fillRect(7, 20, 1, 1);
+  ctx.fillRect(6, 21, 1, 2);
   // base
   ctx.fillStyle = '#8d96a3';
   ctx.fillRect(1, 31, 12, 2);

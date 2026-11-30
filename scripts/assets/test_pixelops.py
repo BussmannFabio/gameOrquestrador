@@ -71,7 +71,8 @@ class MergeTest(unittest.TestCase):
 
 class FontTest(unittest.TestCase):
     def test_acentos_e_largura(self) -> None:
-        self.assertEqual(pixelart.text_width("Habblaud"), 47)
+        self.assertEqual(pixelart.text_width("Habblaud"), 45)
+        self.assertEqual(pixelart.text_width("ValeMind"), 43)
         img = pixelart.text_image("escritório ação", "#ffffff")
         self.assertEqual(img.height, pixelart.CELL_HEIGHT)
         with self.assertRaises(KeyError):

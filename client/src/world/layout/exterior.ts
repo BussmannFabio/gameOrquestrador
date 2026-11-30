@@ -90,8 +90,6 @@ export function layoutExterior(cols: number): ExteriorLayout {
     }
   }
   props.push({ kind: 'bench', x: px(-4), y: px(CORRIDOR_Y + 3) + 6, seed: 1 });
-  // totem com a marca na entrada principal (oeste)
-  props.push({ kind: 'totem', x: px(-3) + 6, y: px(CORRIDOR_Y + 1), seed: 2 });
 
   const streetY = px(south + 4);
   const streetH = px(5);
